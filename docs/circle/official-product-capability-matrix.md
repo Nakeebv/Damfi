@@ -1,3 +1,41 @@
+## Authoritative status (this checkout, pre-API readiness)
+
+The status values below are produced by `evaluateCircleReadiness()` in `src/lib/circle/readiness.ts` and rendered at
+`/admin/circle/capabilities`. The account has **no Circle credentials or approvals**, so no capability is externally
+verified. "Implemented" never means "connected".
+
+| Capability id | Status | Implemented | Configured | Approval dependency | Evidence |
+| --- | --- | --- | --- | --- | --- |
+| `wallets.wallet_sets` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Account + credentials | `wallets.ts`, `circle-config.test.ts` |
+| `wallets.customer_wallets` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Production account approval | `wallets.ts`, integration test |
+| `wallets.treasury_wallets` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | None (operator funding) | `wallets.ts`, readiness |
+| `wallets.addresses` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Account + credentials | `wallets.ts`, readiness |
+| `wallets.balances` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Account + credentials | `wallets.ts`, readiness |
+| `wallets.transfers` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Production account approval | `withdrawals.ts`, integration test |
+| `wallets.transaction_status` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Account + credentials | `transactions.ts` |
+| `wallets.address_validation` | `IMPLEMENTED` | Yes | Yes | None | `catalog.ts`, precision test |
+| `wallets.signing_apis` | `NOT_APPLICABLE` | No | No | None | Not a DamFi product |
+| `wallets.entity_secret` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Entity secret registration | `entity-secret.ts`, unit test |
+| `wallets.recovery` | `NOT_APPLICABLE` | No | No | Operator custody | `operations-runbook.md` |
+| `gas_station` | `REQUIRES_CIRCLE_APPROVAL` | Yes (SCA + flag) | No | Gas Station policy | `gas-station.md` |
+| `mint.balances` | `REQUIRES_CIRCLE_APPROVAL` | Yes | No | Mint institutional approval | `mint.ts`, `mint.md` |
+| `mint.funding` | `REQUIRES_CIRCLE_APPROVAL` | Yes | No | Mint + verified bank account | `mint.ts` |
+| `mint.allocation` | `REQUIRES_CIRCLE_APPROVAL` | Yes | No | Mint approval | `mint.ts`, ledger |
+| `mint.redemption` | `REQUIRES_CIRCLE_APPROVAL` | Yes (gated) | No | Mint + verified bank | `mint.ts` |
+| `mint.customer_virtual_accounts` | `UNAVAILABLE` | No | No | N/A (product does not provide) | `mint.md` |
+| `cpn.fiat_payouts` | `REQUIRES_CIRCLE_APPROVAL` | No | No | CPN onboarding + routes | `cpn.md` |
+| `cpn.ngn_payouts` | `REQUIRES_CIRCLE_APPROVAL` | No | No | CPN Nigeria corridor | `cpn.md` |
+| `cctp` | `DOCUMENTED_NOT_IMPLEMENTED` | No | No | Permissionless contracts | `cctp-status.md` |
+| `conversion` | `UNAVAILABLE` | No | No | None | Mint FX is business-only |
+| `webhooks.verification` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Credentials + endpoint | `webhooks.ts`, unit test |
+| `webhooks.processing` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Credentials + endpoint + tables | `webhook-processor.ts`, integration |
+| `reconciliation` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Credentials + `CRON_SECRET` | `reconciliation.ts` |
+| `precision` | `IMPLEMENTED` | Yes | Yes | None | `decimal.ts`, precision test |
+| `emergency_disable` | `IMPLEMENTED` | Yes | Yes | None | `config.ts`, runbook |
+| `internal_transfers` | `IMPLEMENTED` | Yes | Yes | None (no Circle call) | `transfers/internal/route.ts` |
+
+The detailed product tables below add documented capabilities and account-specific limitations.
+
 # Circle official product capability matrix
 
 **Last reviewed:** 2026-12-11

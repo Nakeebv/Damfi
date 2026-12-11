@@ -1,4 +1,10 @@
-import { getCircleConfig, isCircleMintConfigured, isCircleWalletsEnabled } from "./config";
+import {
+  getCircleConfig,
+  isCircleMintConfigured,
+  isCircleWalletsConfigured,
+  isCircleWalletsEnabled,
+  isCircleWithdrawalsEnabled,
+} from "./config";
 
 /**
  * What this deployment can actually do with Circle right now.
@@ -16,9 +22,13 @@ export type CircleProductStatus = {
 
 export type CircleCapabilities = {
   environment: "sandbox" | "production";
+  emergencyDisabled: boolean;
   wallets: CircleProductStatus;
   deposits: CircleProductStatus;
   withdrawals: CircleProductStatus;
+  gasStation: CircleProductStatus;
+  webhooks: CircleProductStatus;
+  reconciliation: CircleProductStatus;
   mintBalances: CircleProductStatus;
   mintFundingInstructions: CircleProductStatus;
   mintRedemptions: CircleProductStatus;
@@ -33,21 +43,25 @@ function status(available: boolean, enabled: boolean, configured: boolean, reaso
 
 export function getCircleCapabilities(): CircleCapabilities {
   const config = getCircleConfig();
-  const walletsConfigured = Boolean(config.wallets.apiKey && config.wallets.entitySecret);
+  const walletsConfigured = isCircleWalletsConfigured();
   const walletsEnabled = isCircleWalletsEnabled();
   const mintEnabled = isCircleMintConfigured();
+  const emergency = config.emergencyDisabled;
+  const emergencyReason = emergency ? "Circle operations are stopped by the emergency disable switch." : null;
 
   return {
     environment: config.environment,
+    emergencyDisabled: emergency,
     wallets: status(
       walletsEnabled,
       config.wallets.enabled,
       walletsConfigured,
       walletsEnabled
         ? null
-        : !walletsConfigured
-          ? "Circle Wallets credentials are not configured on this deployment."
-          : "Circle Wallets are configured but not enabled by the operator.",
+        : emergencyReason ??
+            (!walletsConfigured
+              ? "Circle Wallets credentials are not configured on this deployment."
+              : "Circle Wallets are configured but not enabled by the operator."),
     ),
     deposits: status(
       walletsEnabled,
@@ -58,38 +72,69 @@ export function getCircleCapabilities(): CircleCapabilities {
         : "Crypto deposit addresses are unavailable until Circle Wallets is configured and enabled.",
     ),
     withdrawals: status(
-      walletsEnabled && config.wallets.withdrawalsEnabled,
+      isCircleWithdrawalsEnabled(),
       config.wallets.enabled,
       walletsConfigured,
-      walletsEnabled && !config.wallets.withdrawalsEnabled
-        ? "Crypto withdrawals are disabled by the operator."
-        : walletsEnabled
-          ? null
-          : "Crypto withdrawals are unavailable until Circle Wallets is configured and enabled.",
+      emergencyReason ??
+        (walletsEnabled && !config.wallets.withdrawalsEnabled
+          ? "Crypto withdrawals are disabled by the operator."
+          : walletsEnabled
+            ? null
+            : "Crypto withdrawals are unavailable until Circle Wallets is configured and enabled."),
+    ),
+    gasStation: status(
+      walletsEnabled && config.wallets.gasStationEnabled,
+      config.wallets.gasStationEnabled,
+      walletsConfigured,
+      emergencyReason ??
+        (walletsEnabled && !config.wallets.gasStationEnabled
+          ? "Gas Station is not acknowledged by the operator; EVM withdrawals need native gas until a policy is active."
+          : walletsEnabled
+            ? null
+            : "Gas Station is unavailable until Circle Wallets is configured and enabled."),
+    ),
+    webhooks: status(
+      walletsConfigured && Boolean(config.webhook.endpoint) && !emergency,
+      walletsConfigured,
+      walletsConfigured && Boolean(config.webhook.endpoint),
+      emergencyReason ??
+        (!walletsConfigured
+          ? "Webhook verification requires Circle Wallets credentials."
+          : !config.webhook.endpoint
+            ? "A public webhook endpoint is not configured."
+            : null),
+    ),
+    reconciliation: status(
+      walletsConfigured && !emergency,
+      walletsConfigured,
+      walletsConfigured,
+      emergencyReason ??
+        (walletsConfigured ? null : "Reconciliation requires Circle Wallets credentials and database mappings."),
     ),
     mintBalances: status(
       mintEnabled,
       config.mint.enabled,
       Boolean(config.mint.apiKey),
-      mintEnabled ? null : "Circle Mint is not enabled on this deployment.",
+      emergencyReason ?? (mintEnabled ? null : "Circle Mint is not enabled and approved on this deployment."),
     ),
     mintFundingInstructions: status(
       mintEnabled,
       config.mint.enabled,
       Boolean(config.mint.apiKey),
-      mintEnabled ? null : "Circle Mint funding instructions are unavailable.",
+      emergencyReason ?? (mintEnabled ? null : "Circle Mint funding instructions are unavailable."),
     ),
     mintRedemptions: status(
       mintEnabled && config.mint.redemptionsEnabled,
       config.mint.enabled,
       Boolean(config.mint.apiKey),
-      mintEnabled && !config.mint.redemptionsEnabled
-        ? "Redemptions are disabled until the Circle Mint account and banking instructions are verified."
-        : mintEnabled
-          ? null
-          : "Circle Mint redemptions are not enabled on this deployment.",
+      emergencyReason ??
+        (mintEnabled && !config.mint.redemptionsEnabled
+          ? "Redemptions are disabled until the Circle Mint account and banking instructions are verified."
+          : mintEnabled
+            ? null
+            : "Circle Mint redemptions are not enabled on this deployment."),
     ),
-    cpnPayouts: status(false, false, false, config.cpn.reason),
+    cpnPayouts: status(false, false, config.cpn.accountApproved, config.cpn.reason),
     cctp: status(
       false,
       false,
@@ -114,6 +159,7 @@ export function publicCircleProductStatus() {
     deposits: capabilities.deposits.available,
     withdrawals: capabilities.withdrawals.available,
     mint: capabilities.mintBalances.available,
+    gasStation: capabilities.gasStation.available,
     cpn: capabilities.cpnPayouts.available,
   };
 }

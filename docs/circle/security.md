@@ -57,3 +57,17 @@
 5. **Gas.** EVM withdrawals need Gas Station or native gas. A USDC-only wallet without either cannot broadcast.
 6. **No durable job queue.** Webhook processing is synchronous; a volume spike can hit request timeouts. Circle retries, but a
    queue is required before scale.
+
+
+## Pre-API readiness safeguards (2026-12-11)
+
+- Configuration is centralized and typed; invalid or contradictory values fail startup.
+- Production Wallets require both `CIRCLE_ACTIVATION_ENABLED` and `CIRCLE_WALLETS_ACCOUNT_APPROVED`.
+- Mint cannot be enabled without `CIRCLE_MINT_ACCOUNT_APPROVED`.
+- `CIRCLE_EXTERNAL_PROBES_ENABLED` requires activation and is off by default; the admin health route returns 409 unless it
+  is enabled.
+- `CIRCLE_EMERGENCY_DISABLED` stops new Circle operations while preserving webhook receipt.
+- Readiness is pure/local and tested to make no network request.
+- The old integrity script that deleted user financial rows was replaced with a disposable-database script behind explicit
+  guards.
+- Precision is checked against `numeric(30,8)`; an incompatible token is disabled, never rounded.

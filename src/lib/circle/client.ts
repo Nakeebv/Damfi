@@ -20,6 +20,8 @@ export type CircleClientOptions = {
   baseUrl: string;
   fetchImpl?: CircleFetch;
   timeoutMs?: number;
+  /** Total attempts for idempotent GETs. Financial writes never retry. */
+  retryAttempts?: number;
   product?: "wallets" | "mint";
 };
 
@@ -36,6 +38,7 @@ export function createCircleClient(options: CircleClientOptions) {
   const { apiKey, baseUrl, product = "wallets" } = options;
   const fetchImpl: CircleFetch = options.fetchImpl ?? fetch;
   const timeoutMs = options.timeoutMs ?? 20_000;
+  const getAttempts = Math.max(1, Math.min(options.retryAttempts ?? 3, 5));
 
   async function request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, opts: CircleRequestOptions = {}): Promise<T> {
     if (!path.startsWith("/")) throw new CircleError("Circle path must be absolute", { code: "circle_invalid_path" });
@@ -55,7 +58,7 @@ export function createCircleClient(options: CircleClientOptions) {
     };
     if (bodyText !== undefined) headers["Content-Type"] = "application/json";
 
-    const attempts = method === "GET" ? 3 : 1;
+    const attempts = method === "GET" ? getAttempts : 1;
 
     for (let attempt = 1; attempt <= attempts; attempt += 1) {
       const started = Date.now();

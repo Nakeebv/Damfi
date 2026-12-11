@@ -172,7 +172,7 @@ lifecycle. No fabricated data is present in the zero-credential configuration.
 | `npm run verify:precision` | 4/4 pass (18-decimal assets flagged unsupported) |
 | `npm run verify:security` | 13/13 pass |
 | `npm run verify:send` | 10/10 pass |
-| `npm run verify:integrity` | **Not run** against the shared dev DB because it deletes and rewrites test-user financial rows; it deleted rows during an early attempt and the verified backup was restored. |
+| `npm run verify:integrity` | The old shared-database script was unsafe and has been replaced. It is now a disposable-database command (`DAMFI_INTEGRITY_TEST=1`) with guard tests; it does not touch the app database. |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 
 **Mocked vs real:** all Circle REST interaction is mocked. Entity-secret encryption and webhook verification use real
@@ -205,7 +205,7 @@ Not ready to accept customer funds or withdraw. Required before live use:
 - Monitoring for Circle errors, webhook failures and reconciliation exceptions.
 - Confirmed backup/PITR and incident runbook.
 
-See [production-activation.md](./production-activation.md).
+See [production-setup.md](./production-setup.md).
 
 ## 14. Git status
 

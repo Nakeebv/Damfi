@@ -27,7 +27,8 @@ Admin routes require an email in `DAMFI_ADMIN_EMAILS` (or `DAMFI_INTERNAL_EMAILS
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| GET | `/api/admin/circle/overview` | Counts, config and capability state |
+| GET | `/api/admin/circle/overview` | Counts, config, capability state and local readiness |
+| GET | `/api/admin/circle/readiness` | Local readiness report; no Circle call |
 | GET | `/api/admin/circle/withdrawals` | Approval/execution queue |
 | POST | `/api/admin/circle/withdrawals/[id]` | `approve`, `reject`, `execute`, `reconcile` |
 | GET | `/api/admin/circle/webhooks` | Event states |
@@ -36,7 +37,7 @@ Admin routes require an email in `DAMFI_ADMIN_EMAILS` (or `DAMFI_INTERNAL_EMAILS
 | GET/POST | `/api/admin/circle/mint` | Mint balances/instructions / sync mirrors |
 | POST | `/api/admin/circle/mint/allocate` | Allocate a completed receipt to a customer |
 | GET/POST | `/api/admin/circle/treasury` | List/create treasury wallets |
-| GET | `/api/admin/circle/health` | Authenticated read-only provider probe |
+| GET | `/api/admin/circle/health` | Authenticated provider probe; returns 409 unless external probes and activation are explicitly enabled |
 
 ## Unchanged or unavailable customer routes
 

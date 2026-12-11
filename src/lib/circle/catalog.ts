@@ -1,4 +1,5 @@
 import type { CircleEnvironment } from "./config";
+import { isLedgerPrecisionCompatible, LEDGER_DECIMAL_SCALE } from "@/lib/decimal";
 
 /**
  * The exact Circle Wallets token IDs and chain codes DamFi uses.
@@ -111,17 +112,55 @@ const NETWORKS: CircleNetwork[] = [
   },
 ];
 
-export const CIRCLE_ASSETS: Record<
-  CircleAssetCode,
-  { code: CircleAssetCode; name: string; decimals: number; networks: string[] }
-> = {
+export type CircleAssetMeta = {
+  code: CircleAssetCode;
+  name: string;
+  decimals: number;
+  networks: string[];
+  /** True only when the token can be represented exactly by numeric(30,8). */
+  ledgerCompatible: boolean;
+  ledgerScale: number;
+};
+
+export const CIRCLE_ASSETS: Record<CircleAssetCode, CircleAssetMeta> = {
   USDC: {
     code: "USDC",
     name: "USD Coin",
     decimals: 6,
     networks: NETWORKS.map((network) => network.id),
+    ledgerCompatible: isLedgerPrecisionCompatible(6),
+    ledgerScale: LEDGER_DECIMAL_SCALE,
   },
 };
+
+/** Assets that are both Circle-supported and exactly representable in the ledger. */
+export const LEDGER_COMPATIBLE_CIRCLE_ASSETS = Object.values(CIRCLE_ASSETS).filter((asset) => asset.ledgerCompatible);
+
+export function circleAssetPrecision(asset: string): {
+  supported: boolean;
+  decimals: number | null;
+  ledgerScale: number;
+  compatible: boolean;
+  reason: string | null;
+} {
+  if (!(asset in CIRCLE_ASSETS)) {
+    return { supported: false, decimals: null, ledgerScale: LEDGER_DECIMAL_SCALE, compatible: false, reason: "Asset is not configured for Circle" };
+  }
+  const meta = CIRCLE_ASSETS[asset as CircleAssetCode];
+  return {
+    supported: true,
+    decimals: meta.decimals,
+    ledgerScale: LEDGER_DECIMAL_SCALE,
+    compatible: meta.ledgerCompatible,
+    reason: meta.ledgerCompatible
+      ? null
+      : `Token precision ${meta.decimals} exceeds the ledger scale ${LEDGER_DECIMAL_SCALE}`,
+  };
+}
+
+export function isLedgerCompatibleCircleAsset(asset: string): boolean {
+  return asset in CIRCLE_ASSETS && CIRCLE_ASSETS[asset as CircleAssetCode].ledgerCompatible;
+}
 
 export function circleNetworkById(id: string): CircleNetwork | null {
   return NETWORKS.find((network) => network.id === id) ?? null;
@@ -132,7 +171,7 @@ export function circleNetworks(): CircleNetwork[] {
 }
 
 export function circleNetworksForAsset(asset: string): CircleNetwork[] {
-  if (!(asset in CIRCLE_ASSETS)) return [];
+  if (!isLedgerCompatibleCircleAsset(asset)) return [];
   const meta = CIRCLE_ASSETS[asset as CircleAssetCode];
   return NETWORKS.filter((network) => meta.networks.includes(network.id));
 }
@@ -159,7 +198,7 @@ export function networkByTokenId(tokenId: string, environment: CircleEnvironment
 }
 
 export function isSupportedCircleAsset(asset: string): asset is CircleAssetCode {
-  return asset in CIRCLE_ASSETS;
+  return isLedgerCompatibleCircleAsset(asset);
 }
 
 export function validateCircleAddress(kind: "evm" | "sol", address: string): boolean {
@@ -171,6 +210,7 @@ export function validateCircleAddress(kind: "evm" | "sol", address: string): boo
 /** Token amounts are decimal strings with at most the asset's precision. */
 export function isDecimalAmountForAsset(amount: string, asset: CircleAssetCode): boolean {
   const meta = CIRCLE_ASSETS[asset];
+  if (!meta.ledgerCompatible) return false;
   if (!/^(?:0|[1-9]\d*)(?:\.\d+)?$/.test(amount)) return false;
   const fraction = amount.split(".")[1] ?? "";
   if (fraction.length > meta.decimals) return false;

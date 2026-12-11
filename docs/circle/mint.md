@@ -59,3 +59,41 @@ bank account. It is not exposed in the customer UI. No redemption has been execu
 - No Mint fee or limit is hardcoded; Circle's pricing is commercial and account-specific.
 - No balance is copied into a customer ledger balance without allocation.
 - Live verification is blocked: no Mint credentials or account approval.
+
+## Business account requirements
+
+- Circle Mint is institutional only; it is not available to individuals.
+- Onboarding includes business identity/KYB, jurisdiction review, sanctions screening and a Circle decision.
+- Eligibility varies by jurisdiction; the public docs do not publish a complete per-country list.
+- Mint is a separate product from Wallets. A Wallets key is not a Mint key.
+- Sandbox Mint uses `https://api-sandbox.circle.com`; production uses `https://api.circle.com`.
+- Mint uses `Authorization: Bearer YOUR_API_KEY` (no Wallets-style prefix documented).
+
+## Supported currencies and rails
+
+Documented: USD→USDC, EUR→EURC, CIRBTC→cirBTC. Fiat balances are keyed by fiat currency. Documented rails include wire,
+SWIFT, RTP, SEPA, SPEI, PIX, CHATS, CUBIX and book transfers, but availability is account-specific. DamFi does not claim
+that any specific rail is enabled.
+
+## Treasury funding and liquidity
+
+- A settled fiat balance funds a `POST /v1/businessAccount/transfers` mint to a verified blockchain address.
+- Redemption is `POST /v1/businessAccount/payouts` to a verified bank account.
+- Recipient addresses start pending and may require Console approval.
+- Mint balances are business treasury assets, never customer liabilities.
+- No funding instruction is shown until Circle returns a verified wire account/instruction.
+
+## Implemented vs approval-dependent
+
+| Function | Code | Requires approval | Current status |
+| --- | --- | --- | --- |
+| Read business balances | Yes | Mint account | `IMPLEMENTED_NOT_CONFIGURED` |
+| Read/sync wire accounts and instructions | Yes | Mint account + verified bank account | `IMPLEMENTED_NOT_CONFIGURED` |
+| Sync fiat receipts and exception queue | Yes | Mint account | `IMPLEMENTED_NOT_CONFIGURED` |
+| Allocate a completed receipt to a customer | Yes | Operator decision + Mint evidence | `IMPLEMENTED_NOT_CONFIGURED` |
+| Create redemption | Yes, gated | Mint account + verified destination | `REQUIRES_CIRCLE_APPROVAL` |
+| Mint customer virtual accounts | No | Not a Circle Mint capability | `UNAVAILABLE` |
+| Automated minting | No | Separate decision | `DOCUMENTED_NOT_IMPLEMENTED` |
+
+No Mint API call, instruction retrieval, allocation or redemption has been performed. See
+[configuration-reference.md](./configuration-reference.md) for `CIRCLE_MINT_*`.

@@ -1,5 +1,5 @@
 import { getCircleCapabilities } from "./capabilities";
-import { getCircleConfig } from "./config";
+import { getCircleConfig, isExternalProbeAllowed } from "./config";
 import { walletsClient, mintClient } from "./runtime";
 import { CircleError } from "./errors";
 
@@ -16,9 +16,10 @@ export type HealthCheck = {
 };
 
 export async function checkCircleHealth(): Promise<HealthCheck[]> {
-  const config = getCircleConfig();
+  getCircleConfig();
   const capabilities = getCircleCapabilities();
   const results: HealthCheck[] = [];
+  const probesAllowed = isExternalProbeAllowed();
 
   const wallets: HealthCheck = {
     product: "wallets",
@@ -30,7 +31,7 @@ export async function checkCircleHealth(): Promise<HealthCheck[]> {
     detail: capabilities.wallets.reason,
     checkedAt: new Date().toISOString(),
   };
-  if (capabilities.wallets.configured) {
+  if (capabilities.wallets.configured && probesAllowed) {
     const started = Date.now();
     try {
       // A minimal authenticated read. Listing wallets does not mutate state.
@@ -45,6 +46,9 @@ export async function checkCircleHealth(): Promise<HealthCheck[]> {
       wallets.latencyMs = Date.now() - started;
     }
   }
+  if (!probesAllowed && capabilities.wallets.configured) {
+    wallets.detail = "External probes disabled by configuration";
+  }
   results.push(wallets);
 
   const mint: HealthCheck = {
@@ -57,7 +61,7 @@ export async function checkCircleHealth(): Promise<HealthCheck[]> {
     detail: capabilities.mintBalances.reason,
     checkedAt: new Date().toISOString(),
   };
-  if (capabilities.mintBalances.configured) {
+  if (capabilities.mintBalances.configured && probesAllowed) {
     const started = Date.now();
     try {
       await mintClient().get("/v1/configuration");
@@ -70,6 +74,9 @@ export async function checkCircleHealth(): Promise<HealthCheck[]> {
     } finally {
       mint.latencyMs = Date.now() - started;
     }
+  }
+  if (!probesAllowed && capabilities.mintBalances.configured) {
+    mint.detail = "External probes disabled by configuration";
   }
   results.push(mint);
 

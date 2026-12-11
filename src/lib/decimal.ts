@@ -11,6 +11,25 @@
  */
 
 export const DECIMAL_SCALE = 18;
+
+/**
+ * Scale of the PostgreSQL ledger columns (numeric(30,8)). A token whose
+ * precision is finer than this cannot be represented exactly by the ledger and
+ * must not be enabled for customer custody.
+ */
+export const LEDGER_DECIMAL_SCALE = 8;
+
+export function isLedgerPrecisionCompatible(decimals: number, ledgerScale = LEDGER_DECIMAL_SCALE): boolean {
+  return Number.isInteger(decimals) && decimals >= 0 && decimals <= ledgerScale;
+}
+
+export function assertLedgerPrecision(decimals: number, label = "Token"): void {
+  if (!isLedgerPrecisionCompatible(decimals, LEDGER_DECIMAL_SCALE)) {
+    throw new DecimalError(
+      `${label} has ${decimals} decimals; the DamFi ledger supports at most ${LEDGER_DECIMAL_SCALE}`,
+    );
+  }
+}
 const SCALE_FACTOR = 10n ** BigInt(DECIMAL_SCALE);
 
 const DECIMAL_RE = /^-?(?:0|[1-9]\d*)(?:\.\d+)?$/;

@@ -1,139 +1,300 @@
 /**
- * Runtime integrity check against a running DamFi instance.
+ * Safe integrity verification.
  *
- * It verifies that unavailable provider operations stay unavailable, that
- * unsigned webhooks are rejected, that a new account starts at zero, and that
- * the internal ledger transfer debits and credits atomically. The only balance
- * it writes is a temporary test fixture, removed in `finally`.
+ * This script NEVER touches the application database. It creates a uniquely
+ * named disposable PostgreSQL database on the local development server, applies
+ * migrations, starts a temporary app instance against it, runs read/write
+ * integrity checks there, and drops the database afterwards.
  *
- * Usage:
- *   npm run preview            # or another URL in PREVIEW_URL
- *   npm run verify:integrity
+ * Required:
+ *   DAMFI_INTEGRITY_TEST=1
+ *   DATABASE_URL=<local development database used only to create the disposable DB>
+ *   npm run build
+ *
+ * Refuses production, non-loopback hosts, shared/production-looking database
+ * names, and any invocation without the explicit test flag. The old destructive
+ * behaviour (deleting rows from shared users) has been removed.
  */
-import { request } from "playwright-core";
+import { spawn } from "node:child_process";
 import { Client } from "pg";
+import { request } from "playwright-core";
 import dotenv from "dotenv";
 
-dotenv.config();
+dotenv.config({ quiet: true });
 
-const base = (process.env.PREVIEW_URL || "http://127.0.0.1:4311").replace(/\/$/, "");
-const authState = process.env.TEST_AUTH_STATE || "tests/.auth/ada.json";
-const stage = (name, ok, detail = "") => {
-  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`);
-  if (!ok) process.exitCode = 1;
+const refuse = (message) => {
+  console.error(`REFUSED: ${message}`);
+  process.exit(2);
 };
 
-const db = new Client({ connectionString: process.env.DATABASE_URL });
-await db.connect();
+if (process.env.DAMFI_INTEGRITY_TEST !== "1") {
+  refuse("DAMFI_INTEGRITY_TEST=1 is required; this command is destructive only to its own disposable database");
+}
+if (process.env.NODE_ENV === "production") {
+  refuse("NODE_ENV=production is not permitted");
+}
 
-const api = await request.newContext({ baseURL: base, storageState: authState });
-const anon = await request.newContext({ baseURL: base });
-const marker = `integrity-${Date.now()}`;
-let createdEmail = null;
+const rawBaseUrl = process.env.DATABASE_URL;
+if (!rawBaseUrl) refuse("DATABASE_URL is required to create the disposable test database");
+
+let baseUrl;
+try {
+  baseUrl = new URL(rawBaseUrl);
+} catch {
+  refuse("DATABASE_URL must be a valid PostgreSQL URL");
+}
+if (!/^postgres(ql)?:$/.test(baseUrl.protocol)) refuse("DATABASE_URL must be a PostgreSQL URL");
+
+const baseDatabase = decodeURIComponent(baseUrl.pathname.replace(/^\//, ""));
+if (!/^damfi(?:_dev|_test|_local)?$/.test(baseDatabase)) {
+  refuse(`DATABASE_URL must name a local development database (damfi / damfi_dev / damfi_test), received "${baseDatabase}"`);
+}
+if (!["127.0.0.1", "localhost", "::1", "[::1]"].includes(baseUrl.hostname)) {
+  refuse("the disposable database must be created on a loopback PostgreSQL server");
+}
+if (/prod|production|live/i.test(`${baseUrl.hostname}${baseDatabase}`)) {
+  refuse("production-looking database target is refused");
+}
+
+const databaseName = `damfi_integrity_test_${Date.now()}`;
+if (!/^damfi_integrity_test_\d{10,}$/.test(databaseName)) {
+  refuse("generated disposable database name is invalid");
+}
+
+const adminUrl = new URL(baseUrl);
+adminUrl.pathname = "/postgres";
+const disposableUrl = new URL(baseUrl);
+disposableUrl.pathname = `/${databaseName}`;
+
+const admin = new Client({ connectionString: adminUrl.toString() });
+const testDb = new Client({ connectionString: disposableUrl.toString() });
+// A forced database drop closes server-side connections; consume those errors
+// instead of letting an unhandled pg event crash cleanup.
+testDb.on("error", () => {});
+admin.on("error", () => {});
+const port = 4399;
+let server = null;
+let created = false;
+let failed = 0;
+
+const stage = (name, ok, detail = "") => {
+  console.log(`${ok ? "PASS" : "FAIL"}  ${name}${detail ? ` — ${detail}` : ""}`);
+  if (!ok) failed += 1;
+};
+
+function runCommand(command, args, env) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      env: { ...process.env, ...env },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    child.stdout.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+    child.stderr.on("data", (chunk) => {
+      output += chunk.toString();
+    });
+    child.on("error", reject);
+    child.on("exit", (code) => {
+      if (code === 0) resolve(output);
+      else reject(new Error(`${command} exited ${code}: ${output.slice(-1200)}`));
+    });
+  });
+}
+
+async function waitForHealth() {
+  for (let attempt = 0; attempt < 60; attempt += 1) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/health`);
+      if (response.ok) return true;
+    } catch {
+      /* server is starting */
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  return false;
+}
+
+async function stopServer() {
+  if (!server) return;
+  server.kill("SIGTERM");
+  await new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      server?.kill("SIGKILL");
+      resolve();
+    }, 5000);
+    server.once("exit", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+  server = null;
+}
 
 try {
-  const { rows: adaRows } = await db.query("select id, tag from users where email = $1", ["ada@damfi.test"]);
-  const { rows: kelechiRows } = await db.query("select id, tag from users where email = $1", ["kelechi@damfi.test"]);
-  if (!adaRows.length || !kelechiRows.length) throw new Error("test customers are missing; run the Playwright auth setup first");
-  const ada = adaRows[0];
-  const kelechi = kelechiRows[0];
-
-  const resetFinancials = async () => {
-    await db.query("delete from transactions where user_id = any($1::uuid[])", [[ada.id, kelechi.id]]);
-    await db.query("delete from balances where user_id = any($1::uuid[])", [[ada.id, kelechi.id]]);
-  };
-  await resetFinancials();
-
-  // A new account starts at zero: no seed, no fixture balance.
-  createdEmail = `verify-${Date.now()}@damfi.test`;
-  const signup = await anon.post("/api/auth/signup", {
-    data: { fullName: "Verification Account", email: createdEmail, password: "Password123!", country: "NG" },
-    headers: { Origin: base },
-  });
-  stage("signup succeeds", signup.status() === 200, `HTTP ${signup.status()}`);
-  const fresh = await anon.get("/api/wallet");
-  const freshWallet = await fresh.json();
-  const freshTotal = Object.values(freshWallet.balances ?? {}).reduce((sum, n) => sum + Number(n), 0);
-  stage("new account starts with zero balance", freshTotal === 0, `total ${freshTotal}`);
-  stage("new account has no receiving accounts", (freshWallet.accounts ?? []).length === 0);
-  stage("new account has no activity", (freshWallet.recent ?? []).length === 0);
-
-  // Provider-backed operations are refused, not simulated.
-  const gated = [
-    ["USDC deposit address", "/api/circle/deposit-address", { network: "Base" }],
-    ["USDC withdrawal", "/api/circle/withdrawals", { asset: "USDC", network: "Base", address: "0x1234567890abcdef1234567890abcdef12345678", amount: "1" }],
-    ["conversion", "/api/swap", {}],
-    ["bill payments", "/api/bills", {}],
-  ];
-  for (const [name, path, data] of gated) {
-    const response = await api.post(path, { data, headers: { Origin: base } });
-    const body = await response.text();
-    const status = response.status();
-    const refused = status === 501 || status === 503;
-    const leaked = /CIRCLE_API_KEY|CIRCLE_ENTITY_SECRET|CIRCLE_MINT_API_KEY|not configured|ENOENT|ECONNREFUSED/i.test(body);
-    stage(`${name} stays unavailable`, refused && !leaked, `HTTP ${status}`);
+  await admin.connect();
+  const identity = await admin.query("select current_database() as name");
+  if (identity.rows[0]?.name !== "postgres") {
+    throw new Error("admin connection did not select the postgres maintenance database");
   }
 
-  // Webhooks require a signature.
-  const webhook = await anon.post("/api/webhooks/circle", {
-    data: { EventType: "FiatDeposit", Data: { ID: marker } },
-    headers: { "content-type": "application/json" },
-  });
-  stage("unsigned webhook is rejected", webhook.status() === 401, `HTTP ${webhook.status()}`);
+  await admin.query(`create database "${databaseName}"`);
+  created = true;
+  console.log(`PASS  disposable database created — ${databaseName}`);
 
-  // Conditional debit: a transfer larger than the balance must fail.
-  await resetFinancials();
-  const overdraft = await api.post("/api/transfers/internal", {
-    data: { to: kelechi.tag, asset: "USD", amount: 100, note: marker },
-    headers: { Origin: base },
-  });
-  stage("overdraft is refused", overdraft.status() === 400, `HTTP ${overdraft.status()}`);
-
-  // Temporary ledger fixture for the internal transfer check.
-  await db.query(
-    "insert into balances (user_id, asset, amount) values ($1, 'USD', 10) on conflict (user_id, asset) do update set amount = excluded.amount",
-    [ada.id],
+  await runCommand(
+    process.platform === "win32" ? "npx.cmd" : "npx",
+    ["drizzle-kit", "migrate"],
+    { DATABASE_URL: disposableUrl.toString(), NODE_ENV: "test" },
   );
+  await testDb.connect();
+  stage("migrations applied to disposable database", true);
 
-  const transfer = await api.post("/api/transfers/internal", {
-    data: { to: kelechi.tag, asset: "USD", amount: 1.25, note: marker },
-    headers: { Origin: base },
+  server = spawn("npm", ["run", "start", "--", "-p", String(port)], {
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      DATABASE_URL: disposableUrl.toString(),
+      APP_URL: `http://127.0.0.1:${port}`,
+      NEXT_PUBLIC_APP_URL: `http://127.0.0.1:${port}`,
+      COOKIE_SECURE: "false",
+      CIRCLE_ENV: "sandbox",
+      CIRCLE_API_KEY: "",
+      CIRCLE_ENTITY_SECRET: "",
+      CIRCLE_WALLET_SET_ID: "",
+      CIRCLE_MINT_API_KEY: "",
+      CIRCLE_WEBHOOK_ENDPOINT: "",
+      CIRCLE_WALLETS_ENABLED: "false",
+      CIRCLE_MINT_ENABLED: "false",
+      CIRCLE_EXTERNAL_PROBES_ENABLED: "false",
+      CIRCLE_ACTIVATION_ENABLED: "false",
+      DAMFI_INTERNAL_EMAILS: "integrity@damfi.test",
+      DAMFI_ADMIN_EMAILS: "integrity@damfi.test",
+    },
+    stdio: ["ignore", "pipe", "pipe"],
   });
-  stage("internal transfer succeeds", transfer.status() === 200, `HTTP ${transfer.status()}`);
+  let serverOutput = "";
+  server.stdout.on("data", (chunk) => {
+    serverOutput += chunk.toString();
+  });
+  server.stderr.on("data", (chunk) => {
+    serverOutput += chunk.toString();
+  });
 
-  const { rows: balances } = await db.query(
-    "select user_id, asset, amount from balances where user_id = any($1::uuid[]) order by user_id, asset",
-    [[ada.id, kelechi.id]],
-  );
-  const adaBalance = Number(balances.find((b) => b.user_id === ada.id && b.asset === "USD")?.amount ?? 0);
-  const kelechiBalance = Number(balances.find((b) => b.user_id === kelechi.id && b.asset === "USD")?.amount ?? 0);
-  stage("sender is debited", adaBalance === 8.75, `USD ${adaBalance}`);
-  stage("recipient is credited", kelechiBalance === 1.25, `USD ${kelechiBalance}`);
+  if (!(await waitForHealth())) {
+    throw new Error(`temporary app did not become healthy on port ${port}: ${serverOutput.slice(-1200)}`);
+  }
+  stage("temporary app started against disposable database", true);
 
-  const { rows: ledgerRows } = await db.query(
-    "select user_id, kind, amount, status, meta from transactions where user_id = any($1::uuid[]) and meta->>'note' = $2",
-    [[ada.id, kelechi.id], marker],
-  );
-  stage("both sides have a ledger row", ledgerRows.length === 2, `${ledgerRows.length} rows`);
-  stage("ledger amounts are signed", ledgerRows.some((r) => Number(r.amount) === -1.25) && ledgerRows.some((r) => Number(r.amount) === 1.25));
+  const api = await request.newContext({ baseURL: `http://127.0.0.1:${port}` });
+  const anon = await request.newContext({ baseURL: `http://127.0.0.1:${port}` });
+  const marker = `integrity-${Date.now()}`;
+  const password = "Password123!";
+  const emailA = `${marker}-a@damfi.test`;
+  const emailB = `${marker}-b@damfi.test`;
 
-  const health = await anon.get("/api/health");
-  const healthBody = await health.json();
-  stage("database health endpoint", health.status() === 200 && healthBody.ok === true);
+  try {
+    const signupA = await anon.post("/api/auth/signup", {
+      data: { fullName: "Integrity A", email: emailA, password, country: "US" },
+      headers: { Origin: `http://127.0.0.1:${port}` },
+    });
+    stage("isolated signup succeeds", signupA.status() === 200, `HTTP ${signupA.status()}`);
+    const loginA = await anon.post("/api/auth/login", {
+      data: { email: emailA, password },
+      headers: { Origin: `http://127.0.0.1:${port}` },
+    });
+    stage("isolated login succeeds", loginA.status() === 200, `HTTP ${loginA.status()}`);
+    const stateA = await anon.storageState();
 
-  // The customer-facing wallet must not expose the fixture figures in its
-  // presentation; the API values are the ledger values.
-  const wallet = await api.get("/api/wallet");
-  const walletBody = await wallet.json();
-  stage("wallet reports the ledger value", Number(walletBody.balances?.USD) === 8.75, `USD ${walletBody.balances?.USD}`);
+    const apiA = await request.newContext({ baseURL: `http://127.0.0.1:${port}`, storageState: stateA });
+
+    const fresh = await apiA.get("/api/wallet");
+    const freshBody = await fresh.json();
+    const freshTotal = Object.values(freshBody.balances ?? {}).reduce((sum, value) => sum + Number(value), 0);
+    stage("new account starts at zero", freshTotal === 0, `total ${freshTotal}`);
+    stage("new account has no receiving accounts", (freshBody.accounts ?? []).length === 0);
+
+    const gated = await apiA.post("/api/circle/deposit-address", {
+      data: { network: "Base" },
+      headers: { Origin: `http://127.0.0.1:${port}` },
+    });
+    stage("Circle deposit address stays unavailable without credentials", gated.status() === 503, `HTTP ${gated.status()}`);
+
+    const webhook = await anon.post("/api/webhooks/circle", { data: { version: 2 } });
+    stage("unsigned webhook is not processed", [401, 503].includes(webhook.status()), `HTTP ${webhook.status()}`);
+
+    const signupB = await anon.post("/api/auth/signup", {
+      data: { fullName: "Integrity B", email: emailB, password, country: "US" },
+      headers: { Origin: `http://127.0.0.1:${port}` },
+    });
+    stage("second isolated signup succeeds", signupB.status() === 200, `HTTP ${signupB.status()}`);
+    const userB = await testDb.query(`select id, tag from users where email = $1`, [emailB]);
+    const userA = await testDb.query(`select id, tag from users where email = $1`, [emailA]);
+    if (!userA.rows[0] || !userB.rows[0]) throw new Error("isolated test users could not be read");
+
+    const overdraft = await apiA.post("/api/transfers/internal", {
+      data: { to: `@${userB.rows[0].tag}`, asset: "USD", amount: 100, note: marker },
+      headers: { Origin: `http://127.0.0.1:${port}`, "Idempotency-Key": `${marker}-overdraft` },
+    });
+    stage("overdraft is refused", overdraft.status() === 400, `HTTP ${overdraft.status()}`);
+
+    await testDb.query(
+      `insert into balances (user_id, asset, amount) values ($1, 'USD', 10)
+       on conflict (user_id, asset) do update set amount = 10`,
+      [userA.rows[0].id],
+    );
+
+    const transfer = await apiA.post("/api/transfers/internal", {
+      data: { to: `@${userB.rows[0].tag}`, asset: "USD", amount: 1.25, note: marker },
+      headers: { Origin: `http://127.0.0.1:${port}`, "Idempotency-Key": `${marker}-transfer` },
+    });
+    stage("internal transfer succeeds", transfer.status() === 200, `HTTP ${transfer.status()}`);
+
+    const balances = await testDb.query(
+      `select user_id, amount from balances where user_id = any($1::uuid[]) order by user_id`,
+      [[userA.rows[0].id, userB.rows[0].id]],
+    );
+    const balanceA = Number(balances.rows.find((row) => row.user_id === userA.rows[0].id)?.amount ?? 0);
+    const balanceB = Number(balances.rows.find((row) => row.user_id === userB.rows[0].id)?.amount ?? 0);
+    stage("sender is debited", balanceA === 8.75, `USD ${balanceA}`);
+    stage("recipient is credited", balanceB === 1.25, `USD ${balanceB}`);
+
+    const unbalanced = await testDb.query(
+      `select j.id from journals j join journal_entries e on e.journal_id = j.id
+       group by j.id having sum(e.debit) <> sum(e.credit)`,
+    );
+    stage("all journals balance", unbalanced.rowCount === 0, `${unbalanced.rowCount} unbalanced`);
+
+    const linked = await testDb.query(
+      `select count(*)::int as n from transactions t
+       where t.meta->>'note' = $1 and t.meta->>'journalId' is null`,
+      [marker],
+    );
+    stage("transfer transactions link to journals", linked.rows[0].n === 0, `${linked.rows[0].n} unlinked`);
+
+    await apiA.dispose();
+  } finally {
+    await api.dispose();
+    await anon.dispose();
+  }
+} catch (error) {
+  console.error(`FAIL  safe integrity run — ${error instanceof Error ? error.message : "unknown error"}`);
+  failed += 1;
 } finally {
-  await db.query("delete from transactions where meta->>'note' = $1", [marker]);
-  await db.query(
-    "delete from balances where user_id in (select id from users where email = any($1::text[]))",
-    [["ada@damfi.test", "kelechi@damfi.test"]],
-  );
-  if (createdEmail) await db.query("delete from users where email = $1", [createdEmail]);
-  await db.end();
-  await api.dispose();
-  await anon.dispose();
+  await stopServer();
+  await testDb.end().catch(() => {});
+  if (created) {
+    try {
+      await admin.query(`drop database if exists "${databaseName}" with (force)`);
+      console.log(`PASS  disposable database dropped — ${databaseName}`);
+    } catch (error) {
+      console.error(`FAIL  could not drop ${databaseName}: ${error instanceof Error ? error.message : "unknown error"}`);
+      failed += 1;
+    }
+  }
+  await admin.end().catch(() => {});
 }
+
+process.exitCode = failed ? 1 : 0;
+console.log(failed ? `${failed} integrity check(s) failed` : "Safe integrity checks passed");

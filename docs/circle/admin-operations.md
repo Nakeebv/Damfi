@@ -5,7 +5,10 @@
 | Page | Purpose |
 | --- | --- |
 | `/admin` | Operational overview and Circle environment summary |
-| `/admin/circle` | Configuration, health, capability matrix, treasury wallets |
+| `/admin/circle` | Readiness overview, blockers, treasury wallets; no provider probe |
+| `/admin/circle/configuration` | Configuration presence, missing requirements, networks/assets, safeguards |
+| `/admin/circle/capabilities` | Full capability matrix with implementation/configuration/approval/verification columns |
+| `/admin/circle/security` | Credential presence, entity-secret/recovery handling, webhook preparation, production safeguards |
 | `/admin/circle/withdrawals` | Approval and execution queue; reject with reason; reconcile |
 | `/admin/circle/webhooks` | Delivery states, signature status, errors, retry |
 | `/admin/circle/reconciliation` | Run a pass; open and resolved exceptions |
@@ -37,6 +40,11 @@ cancelled/failed. The action is audited.
 
 Open `/admin/circle/webhooks`, find a `failed` event, press **Retry**. Processing is idempotent; a processed event is a no-op.
 The original signed payload and event id are retained.
+
+### Read configuration readiness
+
+Open `/admin/circle/configuration` and `/admin/circle/capabilities`. They evaluate local configuration and database facts
+only. They never call Circle. A green "configured" indicator is not a connection test.
 
 ### Run reconciliation
 

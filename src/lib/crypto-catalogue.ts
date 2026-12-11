@@ -14,18 +14,20 @@ export type CryptoAsset = {
   networks: string[];
 };
 
-export const CRYPTO_ASSETS: CryptoAsset[] = (Object.keys(CIRCLE_ASSETS) as CircleAssetCode[]).map((code) => {
-  const asset = CIRCLE_ASSETS[code];
-  return {
-    code: asset.code,
-    name: asset.name,
-    kind: "stable",
-    decimals: asset.decimals,
-    networks: circleNetworks()
-      .filter((network) => asset.networks.includes(network.id))
-      .map((network) => network.label),
-  };
-});
+export const CRYPTO_ASSETS: CryptoAsset[] = (Object.keys(CIRCLE_ASSETS) as CircleAssetCode[])
+  .filter((code) => CIRCLE_ASSETS[code].ledgerCompatible)
+  .map((code) => {
+    const asset = CIRCLE_ASSETS[code];
+    return {
+      code: asset.code,
+      name: asset.name,
+      kind: "stable",
+      decimals: asset.decimals,
+      networks: circleNetworks()
+        .filter((network) => asset.networks.includes(network.id))
+        .map((network) => network.label),
+    };
+  });
 
 export const CRYPTO_ASSET_BY_CODE = Object.fromEntries(CRYPTO_ASSETS.map((asset) => [asset.code, asset]));
 export const CRYPTO_NETWORK_COUNT = CRYPTO_ASSETS.reduce((total, asset) => total + asset.networks.length, 0);

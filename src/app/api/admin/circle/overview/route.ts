@@ -13,7 +13,7 @@ import { requireAdminApi } from "@/lib/admin-access";
 import { route } from "@/lib/http";
 import { publicCircleConfig } from "@/lib/circle/config";
 import { getCircleCapabilities } from "@/lib/circle/capabilities";
-import { circleEnvironmentLabel } from "@/lib/circle/health";
+import { getCircleReadiness } from "@/lib/circle/readiness-server";
 
 export const dynamic = "force-dynamic";
 
@@ -40,10 +40,13 @@ export const GET = route(async () => {
     db.select({ n: sql<number>`count(*)::int` }).from(circleTransactions),
   ]);
 
+  const readiness = await getCircleReadiness();
+
   return NextResponse.json({
-    environment: circleEnvironmentLabel(),
+    environment: readiness.environmentLabel,
     config: publicCircleConfig(),
     capabilities: getCircleCapabilities(),
+    readiness,
     counts: {
       withdrawals: Object.fromEntries(withdrawals.map((row) => [row.status, row.n])),
       webhooks: Object.fromEntries(webhooks.map((row) => [row.status, row.n])),

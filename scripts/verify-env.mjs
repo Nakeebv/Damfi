@@ -26,6 +26,22 @@ const base = {
   CIRCLE_WITHDRAWALS_ENABLED: "",
   CIRCLE_MINT_API_KEY: "",
   CIRCLE_MINT_ENABLED: "",
+  CIRCLE_MINT_ACCOUNT_APPROVED: "",
+  CIRCLE_MINT_REDEMPTIONS_ENABLED: "",
+  CIRCLE_WALLETS_ACCOUNT_APPROVED: "",
+  CIRCLE_GAS_STATION_ENABLED: "",
+  CIRCLE_ACTIVATION_ENABLED: "",
+  CIRCLE_EMERGENCY_DISABLED: "",
+  CIRCLE_EXTERNAL_PROBES_ENABLED: "",
+  CIRCLE_WEBHOOK_ENDPOINT: "",
+  CIRCLE_REQUEST_TIMEOUT_MS: "",
+  CIRCLE_GET_RETRY_ATTEMPTS: "",
+  CIRCLE_RECONCILIATION_INTERVAL_MINUTES: "",
+  CIRCLE_CREDENTIALS_ROTATED_AT: "",
+  CIRCLE_CPN_ACCOUNT_APPROVED: "",
+  CIRCLE_CPN_ENABLED_CORRIDORS: "",
+  CIRCLE_CPN_CURRENCIES: "",
+  CRON_SECRET: "",
   DAMFI_INTERNAL_EMAILS: "",
 };
 
@@ -80,6 +96,7 @@ run("sandbox accepts a TEST_API_KEY", {
 run("production accepts a LIVE_API_KEY", {
   CIRCLE_ENV: "production",
   CIRCLE_API_KEY: "LIVE_API_KEY:key-id:secret",
+  APP_URL: "https://example.test",
 }, { ok: true });
 run("unknown environment is rejected", { CIRCLE_ENV: "staging" }, { ok: false, error: "CIRCLE_ENV" });
 run("credentials without CIRCLE_ENV are rejected", {
@@ -99,6 +116,7 @@ run("malformed key is rejected", {
   CIRCLE_API_KEY: "TEST_API_KEY-only",
 }, { ok: false, error: "must start with" });
 run("enabling wallets without credentials is rejected", {
+  CIRCLE_ENV: "sandbox",
   CIRCLE_WALLETS_ENABLED: "true",
 }, { ok: false, error: "requires CIRCLE_API_KEY" });
 run("invalid entity secret is rejected", {
@@ -112,8 +130,53 @@ run("invalid wallet set id is rejected", {
   CIRCLE_WALLET_SET_ID: "not-a-uuid",
 }, { ok: false, error: "CIRCLE_WALLET_SET_ID" });
 run("enabling Mint without a key is rejected", {
+  CIRCLE_ENV: "sandbox",
   CIRCLE_MINT_ENABLED: "true",
 }, { ok: false, error: "CIRCLE_MINT_API_KEY" });
+run("enabling Mint without approval is rejected", {
+  CIRCLE_ENV: "sandbox",
+  CIRCLE_MINT_API_KEY: "mint-test-key",
+  CIRCLE_MINT_ENABLED: "true",
+}, { ok: false, error: "CIRCLE_MINT_ACCOUNT_APPROVED" });
+run("production Wallets without activation is rejected", {
+  CIRCLE_ENV: "production",
+  CIRCLE_API_KEY: "LIVE_API_KEY:key-id:secret",
+  CIRCLE_ENTITY_SECRET: "a".repeat(64),
+  CIRCLE_WALLETS_ENABLED: "true",
+  CIRCLE_WALLETS_ACCOUNT_APPROVED: "true",
+}, { ok: false, error: "CIRCLE_ACTIVATION_ENABLED" });
+run("production Wallets without account approval is rejected", {
+  CIRCLE_ENV: "production",
+  CIRCLE_API_KEY: "LIVE_API_KEY:key-id:secret",
+  CIRCLE_ENTITY_SECRET: "a".repeat(64),
+  CIRCLE_WALLETS_ENABLED: "true",
+  CIRCLE_ACTIVATION_ENABLED: "true",
+}, { ok: false, error: "CIRCLE_WALLETS_ACCOUNT_APPROVED" });
+run("production Wallets with activation and approval is valid", {
+  CIRCLE_ENV: "production",
+  CIRCLE_API_KEY: "LIVE_API_KEY:key-id:secret",
+  CIRCLE_ENTITY_SECRET: "a".repeat(64),
+  CIRCLE_WALLETS_ENABLED: "true",
+  CIRCLE_ACTIVATION_ENABLED: "true",
+  CIRCLE_WALLETS_ACCOUNT_APPROVED: "true",
+  APP_URL: "https://example.test",
+}, { ok: true });
+run("external probes without activation are rejected", {
+  CIRCLE_ENV: "sandbox",
+  CIRCLE_EXTERNAL_PROBES_ENABLED: "true",
+}, { ok: false, error: "CIRCLE_ACTIVATION_ENABLED" });
+run("invalid request timeout is rejected", {
+  CIRCLE_ENV: "sandbox",
+  CIRCLE_REQUEST_TIMEOUT_MS: "0",
+}, { ok: false, error: "CIRCLE_REQUEST_TIMEOUT_MS" });
+run("non-HTTPS production webhook is rejected", {
+  CIRCLE_ENV: "production",
+  CIRCLE_WEBHOOK_ENDPOINT: "http://example.test/api/webhooks/circle",
+}, { ok: false, error: "CIRCLE_WEBHOOK_ENDPOINT" });
+run("emergency disable is accepted", {
+  CIRCLE_ENV: "sandbox",
+  CIRCLE_EMERGENCY_DISABLED: "true",
+}, { ok: true });
 run("invalid internal email is rejected", {
   DAMFI_INTERNAL_EMAILS: "not-an-email",
 }, { ok: false, error: "DAMFI_INTERNAL_EMAILS" });

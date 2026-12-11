@@ -28,6 +28,8 @@ export function walletsClient(): CircleClient {
     apiKey: config.wallets.apiKey,
     baseUrl: config.wallets.baseUrl,
     product: "wallets",
+    timeoutMs: config.operational.requestTimeoutMs,
+    retryAttempts: config.operational.getRetryAttempts,
     fetchImpl: fetchOverride ?? undefined,
   });
 }
@@ -39,6 +41,8 @@ export function mintClient(): CircleClient {
     apiKey: config.mint.apiKey,
     baseUrl: config.mint.baseUrl,
     product: "mint",
+    timeoutMs: config.operational.requestTimeoutMs,
+    retryAttempts: config.operational.getRetryAttempts,
     fetchImpl: fetchOverride ?? undefined,
   });
 }

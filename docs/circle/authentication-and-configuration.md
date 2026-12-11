@@ -1,5 +1,8 @@
 # Circle authentication and configuration
 
+> The complete variable list is in [configuration-reference.md](./configuration-reference.md). This document explains the
+> authentication model and the validation gates; where the two overlap, the reference is authoritative.
+
 ## Credentials
 
 ### Circle Wallets
@@ -83,3 +86,21 @@ until an operator opts in. This prevents an accidental production launch after c
 
 `setCircleFetchForTesting()` is available only when `NODE_ENV !== "production"`. It lets tests inject a fake transport for the
 exact REST contract. Production throws if anything attempts to install an override.
+
+
+## Additional activation gates (2026-12-11)
+
+| Variable | Effect |
+| --- | --- |
+| `CIRCLE_ACTIVATION_ENABLED` | Required before production Wallets/Mint and before any external probe |
+| `CIRCLE_WALLETS_ACCOUNT_APPROVED` | Required for production Wallets enablement; records account approval |
+| `CIRCLE_MINT_ACCOUNT_APPROVED` | Required before Mint can be enabled |
+| `CIRCLE_GAS_STATION_ENABLED` | Records that a Gas Station policy exists per EVM chain |
+| `CIRCLE_EMERGENCY_DISABLED` | Stops new Circle operations without deleting evidence |
+| `CIRCLE_EXTERNAL_PROBES_ENABLED` | Allows authenticated probes; off in this phase and requires activation |
+| `CIRCLE_WEBHOOK_ENDPOINT` | Optional absolute endpoint override; defaults to `${APP_URL}/api/webhooks/circle` |
+| `CIRCLE_REQUEST_TIMEOUT_MS` / `CIRCLE_GET_RETRY_ATTEMPTS` | Transport bounds consumed by the client |
+| `CIRCLE_CREDENTIALS_ROTATED_AT` | Rotation metadata shown to admins |
+
+There is no database-backed secret store and no secret-editing admin field. Credentials must come from the deployment
+environment or an approved secret manager.

@@ -76,3 +76,37 @@ The chain code and token id are selected from the same environment object. There
 - No CPN payout route until participation is approved.
 - No CCTP product.
 - No second provider integration.
+
+## Readiness and activation states
+
+Readiness is local and does not call Circle. The readiness service separates:
+
+1. **Code implemented** — a module and route exist.
+2. **Configuration complete** — required local values are present and consistent.
+3. **Credentials present** — key/entity secret/Mint key presence, never their values.
+4. **Product enabled by Circle** — an account-level fact, recorded but not proven locally.
+5. **Account approved** — recorded through explicit approval flags.
+6. **External connection verified** — always `not_attempted` in this milestone.
+7. **Operationally ready** — false until external verification and a controlled live test complete.
+
+`evaluateCircleReadiness()` is pure. `getCircleReadiness()` adds local database facts. Neither calls Circle. Admin pages use
+the server collector; tests use the pure evaluator.
+
+## Configuration boundary
+
+`src/lib/circle/config.ts` is the only module that reads Circle environment variables. Runtime clients receive timeout and
+retry values from it; services receive enablement and environment decisions from it. A product flag is not effective
+unless its credentials, account approval and activation gate are satisfied. `publicCircleConfig()` is the only projection
+allowed outside the server boundary and contains presence booleans, never secrets.
+
+## Emergency stop
+
+`CIRCLE_EMERGENCY_DISABLED=true` makes new Circle operations unavailable. It does not delete records or stop webhook
+receipt, so an in-flight deposit can still be recorded and credited from authoritative evidence. Internal DamFi transfers
+remain independent.
+
+## Precision boundary
+
+The ledger is `numeric(30,8)`. `src/lib/decimal.ts` exports the ledger scale and a compatibility predicate. The catalog
+marks each token with its precision and compatibility; deposits and withdrawals refuse an incompatible token rather than
+rounding or truncating. Customer catalogues expose only compatible assets.

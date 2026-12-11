@@ -4,7 +4,7 @@ import { circleTransactions, circleWallets, transactions } from "@/db/schema";
 import { ApiError } from "@/lib/http";
 import { parseDecimal, toDbFixed8 } from "@/lib/decimal";
 import { getCircleConfig } from "./config";
-import { networkByBlockchain } from "./catalog";
+import { isLedgerCompatibleCircleAsset, networkByBlockchain } from "./catalog";
 import { CircleError } from "./errors";
 import { getTransaction, type CircleTransaction } from "./transactions";
 import { postCircleDeposit } from "./ledger";
@@ -62,6 +62,10 @@ export async function applyInboundTransaction(
   const [wallet] = await db.select().from(circleWallets).where(eq(circleWallets.circleWalletId, provider.walletId)).limit(1);
   if (!wallet) {
     throw new ApiError(409, "Circle transaction belongs to a wallet DamFi does not recognise");
+  }
+
+  if (!isLedgerCompatibleCircleAsset("USDC")) {
+    return { status: "ignored", reason: "USDC precision is not supported by the DamFi ledger" };
   }
 
   const config = getCircleConfig();

@@ -7,8 +7,8 @@ import { ApiError } from "@/lib/http";
 import { credit, debit, record } from "@/lib/ledger";
 import { applyPercent, formatUnits, parseDecimal, toDbFixed8 } from "@/lib/decimal";
 import { getActivePricing, type PricingRule } from "@/lib/pricing";
-import { getCircleConfig } from "./config";
-import { circleNetworkById, circleTokenId, validateCircleAddress } from "./catalog";
+import { getCircleConfig, isCircleWithdrawalsEnabled } from "./config";
+import { circleAssetPrecision, circleNetworkById, circleTokenId, validateCircleAddress } from "./catalog";
 import { CircleError, isDefinitiveCircleRejection } from "./errors";
 import { ensureCustomerWallet, findTreasuryWallet, getWalletBalances } from "./wallets";
 import { createTransfer, getTransaction, type CircleTransaction } from "./transactions";
@@ -57,10 +57,12 @@ export async function createWithdrawalRequest(input: CreateWithdrawalInput): Pro
   duplicate: boolean;
 }> {
   const config = getCircleConfig();
-  if (!config.wallets.enabled || !config.wallets.withdrawalsEnabled) {
+  if (!isCircleWithdrawalsEnabled()) {
     throw new ApiError(503, "Crypto withdrawals aren't available on this account.", "provider_unavailable");
   }
   if (input.asset !== "USDC") throw new ApiError(400, "Only USDC withdrawals are supported");
+  const precision = circleAssetPrecision(input.asset);
+  if (!precision.compatible) throw new ApiError(400, precision.reason ?? "This asset's precision is not supported");
   const network = circleNetworkById(input.network);
   if (!network) throw new ApiError(400, "Choose a supported network for USDC");
   if (!validateCircleAddress(network.addressKind, input.address)) {
@@ -604,6 +606,8 @@ export async function quoteWithdrawal(input: { asset: string; network: string; a
   feeRule: { pct: number; flat: number; minFee: number | null; maxFee: number | null };
 }> {
   if (input.asset !== "USDC") throw new ApiError(400, "Only USDC withdrawals are supported");
+  const precision = circleAssetPrecision(input.asset);
+  if (!precision.compatible) throw new ApiError(400, precision.reason ?? "This asset's precision is not supported");
   const config = getCircleConfig();
   const network = circleNetworkById(input.network);
   if (!network) throw new ApiError(400, "Choose a supported network for USDC");

@@ -92,3 +92,59 @@ the proxy, it must include both production and sandbox ranges and must not repla
 | Wallet unknown | 409/500 | `failed`, needs mapping |
 | Ledger posting fails | 500 | Transaction rolled back, `failed` |
 | Unhandled event type | 200 | `ignored` |
+
+## Required public endpoint
+
+- Public HTTPS URL. In sandbox, local HTTP is permitted for development only.
+- Must answer **HEAD** (Circle validates the endpoint when subscribing) and **POST**.
+- POST must return 2XX after persistence/processing, or Circle retries.
+- DamFi route: `/api/webhooks/circle`; default URL `${APP_URL}/api/webhooks/circle`, overridable with
+  `CIRCLE_WEBHOOK_ENDPOINT`.
+- A Wallets API key is required to fetch the verification public key.
+
+## Events and lifecycle
+
+Subscribe to `transactions.inbound` and `transactions.outbound`. Do not subscribe to challenges/contracts events; DamFi
+does not use them. Circle v2 envelope fields: `subscriptionId`, `notificationId`, `notificationType`, `notification`,
+`timestamp`, `version: 2`.
+
+## Signature verification details
+
+- `X-Circle-Signature`: base64 ECDSA-SHA256 over the **raw** body.
+- `X-Circle-Key-Id`: UUID used at `GET /v2/notifications/publicKey/{id}`.
+- The public key is base64 DER SPKI (P-256), cached by key id.
+- Verify before parsing JSON. Do not re-serialize the body.
+- Missing headers, invalid signatures and unsupported versions are rejected before any database write.
+
+## Retry and idempotency
+
+- `notificationId` is stable across Circle retries and is the primary dedupe key.
+- Delivery is at-least-once and unordered. `CONFIRMED` may be omitted or arrive after `COMPLETE`.
+- A duplicate processed event is a no-op.
+- A failed handler stores `failed`, keeps the payload and can be retried by an admin.
+- Circle controls delivery retries; DamFi does not auto-repost financial writes.
+
+## Authoritative transaction verification
+
+A webhook is a signal, not evidence. DamFi fetches `GET /v1/w3s/transactions/{id}` and validates wallet ownership, type,
+token, destination, amount and terminal state before credit. The provider transaction id and journal idempotency key prevent
+double posting.
+
+## Registration (future phase)
+
+This pre-API milestone does **not** create a subscription. The later controlled phase must:
+
+1. deploy the endpoint and verify HEAD;
+2. create the subscription with the Wallets key;
+3. send/observe one signed sandbox delivery;
+4. verify signature, dedupe and processing;
+5. confirm webhook logs and operator visibility.
+
+No registration call exists in the current admin UI.
+
+## Monitoring
+
+- Admin `/admin/circle/webhooks`: received, verified, processed, failed, duplicate, ignored, attempts and bounded error.
+- Reconciliation re-reads `CONFIRMED`/`SENT` inbound transactions and pending outbound withdrawals.
+- Alert on failed-event growth, repeated signature failures, unknown wallet ids and stale submissions.
+- Retain the original signed payload for audit; never log secrets.

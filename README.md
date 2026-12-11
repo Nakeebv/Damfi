@@ -51,6 +51,8 @@ TEST_DATABASE_URL=postgresql://…/damfi_circle_test npm run test:integration
 npm run verify:ledger     # double-entry invariants and balance reconciliation
 npm run verify:security   # HTTP auth, CSRF, webhook, header, cache and rate-limit boundaries
 npm run verify:send       # internal Send separation and no provider call
+npm run verify:readiness  # local Circle configuration/capability/precision checks (no network)
+DAMFI_INTEGRITY_TEST=1 npm run verify:integrity  # disposable database; never the shared DB
 ```
 
 The ledger uses append-only journals; the database rejects an unbalanced journal at commit. The admin ledger view is at
@@ -63,7 +65,7 @@ The ledger uses append-only journals; the database rejects an unbalanced journal
   preservation of historical rows, typecheck, lint and production build.
 - **Not verified:** any live Circle call. There are no Circle credentials or account approvals in this checkout. Wallet
   creation, address generation, transaction submission, webhook delivery, Gas Station, Mint and CPN are untested against
-  Circle. Do not claim production readiness.
+  Circle. Readiness is local only; no external probe is permitted in the pre-API phase. Do not claim production readiness.
 
 ### Internal engineering surfaces
 
@@ -91,19 +93,21 @@ seeded financial data or provider credentials.
 Current reference:
 
 - [Circle documentation index](docs/circle/README.md)
+- [Pre-API readiness report](docs/circle/pre-api-readiness-report.md)
+- [Configuration reference](docs/circle/configuration-reference.md)
 - [Official Circle product research](docs/circle/official-product-research.md)
 - [Circle capability and eligibility matrix](docs/circle/official-product-capability-matrix.md)
 - [Circle architecture](docs/circle/architecture.md)
 - [Deposit lifecycle](docs/circle/deposit-lifecycle.md)
 - [Withdrawal lifecycle](docs/circle/withdrawal-lifecycle.md)
-- [Webhook processing](docs/circle/webhook-processing.md)
+- [Webhook processing](docs/circle/webhook-setup.md)
 - [Ledger integration](docs/circle/ledger-integration.md)
 - [Database changes](docs/circle/database-changes.md)
 - [API routes](docs/circle/api-routes.md)
 - [Admin operations](docs/circle/admin-operations.md)
 - [Testing](docs/circle/testing.md)
 - [Security](docs/circle/security.md)
-- [Production activation](docs/circle/production-activation.md)
+- [Production activation](docs/circle/production-setup.md)
 - [Rollback and recovery](docs/circle/rollback-and-recovery.md)
 - [Legacy provider removal](docs/circle/legacy-provider-removal.md)
 - [Design system — Forest Ledger](docs/design-system.md)

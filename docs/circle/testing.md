@@ -1,70 +1,83 @@
 # Testing
 
-## Layers
+**Verified:** 2026-12-11. No test contacts Circle. All Circle transport is injected or absent.
+
+## Commands
 
 | Layer | Command | Requires |
 | --- | --- | --- |
-| Unit | `npm run test:unit` | Node only |
-| Integration (isolated DB) | `TEST_DATABASE_URL=… npm run test:integration` | PostgreSQL, `damfi_circle_test` |
-| All Circle tests | `TEST_DATABASE_URL=… npm run verify:circle` | Both |
-| Environment contract | `npm run verify:env` | Node only |
-| Build | `npm run typecheck && npm run lint && npm run build` | Node |
-| End-to-end | `npm run test:e2e` | A running app and test accounts |
-| Ledger invariants | `npm run verify:ledger` | The app database |
+| Typecheck | `npm run typecheck` | Node |
+| Lint | `npm run lint` | Node |
+| Build | `npm run build` | Node |
+| Unit | `npm run test:unit` | Node |
+| Integration | `TEST_DATABASE_URL=…/damfi_circle_test npm run test:integration` | Isolated PostgreSQL database |
+| Readiness/config/precision | `npm run verify:readiness` | Node |
+| Integrity guard | `npm run verify:integrity:guard` | Node |
+| Safe integrity | `DAMFI_INTEGRITY_TEST=1 npm run verify:integrity` | Local PostgreSQL + built app |
+| Environment contract | `npm run verify:env` | Node |
+| Ledger invariants | `npm run verify:ledger` | App database (read-only checks plus a rolled-back rejection test) |
+| Lifecycle / precision | `npm run verify:lifecycle`, `npm run verify:precision` | App database, rolled back |
+| Security HTTP | `DAMFI_* VERIFY_BASE_URL=… npm run verify:security` | Running app |
+| E2E | `npm run test:e2e` | Built app, Playwright |
+| Admin readiness E2E | `PLAYWRIGHT_BASE_URL=… npx playwright test tests/admin-circle.spec.ts` | Allowlisted admin account |
 
 ## Unit coverage
 
-`tests/unit/`:
-
-- `decimal.test.ts` — exact parsing/formatting, no float, 6/8-decimal boundaries, percentage rounding.
+- `decimal.test.ts` — exact arithmetic, 6/8-decimal boundaries, percentage rounding.
 - `circle-catalog.test.ts` — chain codes, token ids per environment, network resolution, address/amount validation.
-- `circle-client.test.ts` — bearer header, request id, query/body, GET retry, POST no-retry, error mapping.
-- `entity-secret.test.ts` — RSA-OAEP SHA-256 ciphertext decrypts to the exact 32 bytes; fresh ciphertext per call.
-- `circle-webhook.test.ts` — valid signature, tampered body, wrong key, cached key, v2 envelope validation.
+- `circle-client.test.ts` — bearer header, request id, GET retry bound, POST no-retry, error mapping.
+- `entity-secret.test.ts` — RSA-OAEP SHA-256 decrypts to the exact 32 bytes; fresh ciphertext per call.
+- `circle-webhook.test.ts` — valid signature, tamper, wrong key, cached key, v2 envelope.
+- `circle-config.test.ts` — missing config, production activation/approval gates, Mint approval, environment mismatch,
+  operational bounds, emergency/CPN metadata, secret redaction.
+- `circle-precision.test.ts` — 0/6/8 accepted, 9/18 rejected, no truncation, USDC is exactly representable.
+- `circle-readiness.test.ts` — incomplete, fully configured, missing tables, production safeguards, emergency stop,
+  and a no-network assertion.
+- `integrity-guard.test.ts` — the safe integrity command refuses shared DBs, production, non-loopback hosts and
+  production-looking names.
 
 ## Integration coverage
 
-`tests/integration/circle-ledger.test.ts` runs against an isolated database and a mocked Circle transport. It proves:
+`tests/integration/circle-ledger.test.ts` uses a disposable database and mocked Circle transport:
 
-- a `COMPLETE` inbound deposit credits exactly once and a repeat is a duplicate;
-- a destination that does not match the wallet is ignored with no ledger row;
-- a withdrawal reserves principal + fee, submits, and settles with exact account balances;
-- a definitive Circle rejection releases the reservation and restores the balance;
-- wallet ownership rejects another customer;
-- journals balance per currency.
+- exactly-once COMPLETE inbound credit;
+- wrong-destination deposit ignored;
+- reserve → submit → settle with exact fee accounting;
+- definitive rejection releases the reservation;
+- wallet ownership rejection;
+- all journals balanced.
 
-It is skipped when `TEST_DATABASE_URL` is not set, so a normal test run cannot touch the development database.
+It is skipped when `TEST_DATABASE_URL` is absent.
+
+## Safe integrity verification
+
+The old script deleted balances and transactions for shared test users. It has been replaced.
+
+`DAMFI_INTEGRITY_TEST=1 npm run verify:integrity`:
+
+1. refuses without the explicit flag, in production, on non-loopback hosts or with a production-looking database name;
+2. creates `damfi_integrity_test_<timestamp>` on the local PostgreSQL server;
+3. applies migrations to that disposable database;
+4. starts a temporary app instance on port 4399 with Circle credentials explicitly cleared;
+5. runs signup, zero-balance, gated-route, webhook, overdraft and internal-transfer checks;
+6. verifies journal balance and transaction linkage;
+7. stops the app, closes its test client, drops the disposable database.
+
+It never deletes rows from the application database. The shared `damfi` database was compared before/after
+(users 3, balances 2, transactions 11) with no change.
 
 ## What is mocked vs real
 
 | Claim | Evidence |
 | --- | --- |
-| REST request shape, auth header, retry policy | Mocked transport unit tests |
-| Entity-secret encryption | Generated RSA key pair; decryption proves format |
-| Webhook signature verification | Generated EC P-256 key; real `crypto.verify` |
-| Deposit/withdrawal ledger accounting | Real PostgreSQL, mocked Circle transport |
-| Circle API acceptance | **Not verified** — no Circle credentials |
-| Wallet/address creation on Circle | **Not verified** — no Circle credentials |
-| Webhook delivery from Circle | **Not verified** — no subscription or credentials |
-| Gas Station sponsorship | **Not verified** — no account/policy |
-| Circle Mint balances/instructions | **Not verified** — no Mint credentials |
-| CPN | Not implemented; not tested |
+| REST request/auth/retry shape | Mocked transport |
+| Entity-secret encryption | Real RSA key pair + decrypt |
+| Webhook signature | Real EC P-256 sign/verify |
+| Deposit/withdrawal accounting | Real PostgreSQL, mocked Circle |
+| Readiness/no external calls | Pure evaluation + guard test |
+| Admin readiness pages | Playwright: 9 tests across desktop and mobile |
+| Safe integrity cleanup | Isolated DB created/dropped; shared counts unchanged |
+| Circle API acceptance | **Not verified** |
+| Wallet/address/webhook/Mint/CPN | **Not verified** |
 
-No test claims a live Circle operation. No production funds were used. No live transaction was submitted.
-
-## Running
-
-```bash
-# Unit
-npm run test:unit
-
-# Isolated integration database (created from a verified backup clone)
-createdb ... damfi_circle_test
-TEST_DATABASE_URL=postgresql://.../damfi_circle_test npm run test:integration
-
-# Everything Circle
-TEST_DATABASE_URL=postgresql://.../damfi_circle_test npm run verify:circle
-```
-
-The integration suite truncates only its own isolated database before each test. Never point `TEST_DATABASE_URL` at a
-database that contains customer data.
+No live Circle request, webhook subscription or fund movement was performed.
