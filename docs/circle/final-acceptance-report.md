@@ -211,12 +211,13 @@ See [production-activation.md](./production-activation.md).
 
 - Working branch: `migration/circle-infrastructure`
 - Baseline: `c1dee0c3048108e53b0ed7d6de2031ea48caf4be`
-- Commits: recorded below after the final commit.
-- Working tree: clean after the final commit.
-- No force-push; no history rewrite; `main` untouched.
+- Implementation and documentation commit: `2b67966` (this report's commit follows it).
+- Working tree: clean after the documentation commit.
+- No force-push; no history rewrite; `main` was not modified after the baseline.
 
 ```
 branch: migration/circle-infrastructure
 baseline: c1dee0c3048108e53b0ed7d6de2031ea48caf4be
-commits: see `git log --oneline main..migration/circle-infrastructure`
+implementation: 2b67966
+verify: git log --oneline main..migration/circle-infrastructure
 ```

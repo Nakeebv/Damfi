@@ -23,3 +23,4 @@
 | [production-activation.md](./production-activation.md) | Go-live checklist and current blockers |
 | [rollback-and-recovery.md](./rollback-and-recovery.md) | Backup evidence, restore, schema/code rollback, incidents |
 | [legacy-provider-removal.md](./legacy-provider-removal.md) | Removed provider code/config and retained historical columns |
+| [final-acceptance-report.md](./final-acceptance-report.md) | Evidence-based acceptance report, test results, blockers and git state |
