@@ -11,6 +11,7 @@
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "verify:circle": "vitest run tests/unit tests/integration",
+    "verify:circle-readonly": "node scripts/verify-circle-readonly.mjs",
     "verify:readiness": "vitest run tests/unit/circle-config.test.ts tests/unit/circle-readiness.test.ts tests/unit/circle-precision.test.ts",
     "verify:integrity:guard": "vitest run tests/unit/integrity-guard.test.ts",
     "brand:assets": "node scripts/generate-brand-assets.mjs",

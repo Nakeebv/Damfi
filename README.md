@@ -97,6 +97,7 @@ Current reference:
 - [Configuration reference](docs/circle/configuration-reference.md)
 - [Credential inventory](docs/circle/credential-inventory.md)
 - [Configuration reconciliation](docs/circle/configuration-reconciliation.md)
+- [Sandbox credential verification status](docs/circle/sandbox-credential-verification.md)
 - [Official Circle product research](docs/circle/official-product-research.md)
 - [Circle capability and eligibility matrix](docs/circle/official-product-capability-matrix.md)
 - [Circle architecture](docs/circle/architecture.md)

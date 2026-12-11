@@ -77,6 +77,12 @@ server-side API key and Entity Secret. The Kit key:
 - would be browser-exposed under its `NEXT_PUBLIC_` name;
 - has **no valid role** in the current implementation.
 
+## Rotation status (2026-12-11)
+
+The exposed testnet API key is **still present unchanged** in the local `.env`. It was not used for any Circle request. The
+sandbox verification is blocked until the user rotates it in Circle Console and updates only the gitignored `.env`. See
+[sandbox-credential-verification.md](./sandbox-credential-verification.md).
+
 ## Credentials still missing
 
 | Item | Status |

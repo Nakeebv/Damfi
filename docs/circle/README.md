@@ -13,6 +13,7 @@ is authorized by this documentation.
 | [configuration-reference.md](./configuration-reference.md) | Every environment variable and dependency actually used |
 | [credential-inventory.md](./credential-inventory.md) | Recovered credentials, locations, formats and remaining gaps (no values) |
 | [configuration-reconciliation.md](./configuration-reconciliation.md) | Old project → current variable mapping, host correction and SDK decision |
+| [sandbox-credential-verification.md](./sandbox-credential-verification.md) | Blocked read-only credential/account verification and post-rotation command |
 | [sandbox-setup.md](./sandbox-setup.md) | Prepare the testnet account and local configuration without API calls |
 | [production-setup.md](./production-setup.md) | Production prerequisites, approvals and activation gates |
 | [activation-checklist.md](./activation-checklist.md) | Strict phase checklist; API/webhook activation is future work |
