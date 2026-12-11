@@ -1,11 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { circleTransactions, circleWallets, transactions } from "@/db/schema";
-import { record } from "@/lib/ledger";
 import { ApiError } from "@/lib/http";
 import { parseDecimal, toDbFixed8 } from "@/lib/decimal";
 import { getCircleConfig } from "./config";
-import { circleNetworkById, networkByBlockchain } from "./catalog";
+import { networkByBlockchain } from "./catalog";
 import { CircleError } from "./errors";
 import { getTransaction, type CircleTransaction } from "./transactions";
 import { postCircleDeposit } from "./ledger";

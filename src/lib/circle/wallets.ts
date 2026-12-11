@@ -314,7 +314,7 @@ export async function getWalletBalances(circleWalletId: string): Promise<WalletB
         token: { id: string; blockchain?: string; symbol?: string; decimals?: number };
       }[];
     };
-  }>(`/v1/w3s/wallets/${circleWalletId}/balances`, { query: { pageSize: 50 } });
+  }>(`/v1/w3s/wallets/${circleWalletId}/balances`, { query: { pageSize: 50, includeAll: true } });
   return (response.data?.tokenBalances ?? []).map((row) => ({
     tokenId: row.token.id,
     amount: row.amount,

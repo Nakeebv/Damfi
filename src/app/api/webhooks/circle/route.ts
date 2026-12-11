@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getCircleCapabilities } from "@/lib/circle/capabilities";
+import { isCircleWalletsConfigured } from "@/lib/circle/config";
 import { parseWebhookEnvelope, verifyCircleWebhook } from "@/lib/circle/webhooks";
 import { processEvent, recordVerifiedEvent } from "@/lib/circle/webhook-processor";
 import { clientKey, enforceRateLimit } from "@/lib/rate-limit";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 export async function POST(req: Request) {
   await enforceRateLimit(clientKey(req, "circle-webhook"), 1200, 60_000);
 
-  if (!getCircleCapabilities().wallets.available) {
+  if (!isCircleWalletsConfigured()) {
     return NextResponse.json({ error: "Webhook endpoint is not configured" }, { status: 503 });
   }
 
@@ -74,5 +74,5 @@ export async function POST(req: Request) {
 
 /** Circle validates the endpoint with HEAD when the subscription is created. */
 export async function HEAD() {
-  return new Response(null, { status: 200 });
+  return new Response(null, { status: isCircleWalletsConfigured() ? 200 : 503 });
 }

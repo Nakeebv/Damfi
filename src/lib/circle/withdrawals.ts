@@ -408,6 +408,40 @@ export async function applyWithdrawalProviderState(
   if (!row) return "ignored";
   if (row.status === "completed" || row.status === "cancelled") return "ignored";
 
+  // Never apply a transaction that does not match the reviewed request. This
+  // protects against a wrong reference, a substituted payload or a provider
+  // bug that would otherwise settle an unrelated transfer.
+  const network = circleNetworkById(row.network);
+  const expectedToken = network ? circleTokenId("USDC", row.network, getCircleConfig().environment) : null;
+  if (provider.transactionType !== "OUTBOUND") {
+    throw new ApiError(409, "Provider transaction is not an outbound withdrawal");
+  }
+  if (!Array.isArray(provider.amounts) || provider.amounts.length !== 1) {
+    throw new ApiError(409, "Provider transaction does not carry exactly one amount");
+  }
+  if (parseDecimal(provider.amounts[0]) !== parseDecimal(row.amount)) {
+    throw new ApiError(409, "Provider transaction amount does not match the withdrawal request");
+  }
+  if (expectedToken && provider.tokenId !== expectedToken) {
+    throw new ApiError(409, "Provider transaction token does not match the withdrawal network");
+  }
+  if (!provider.destinationAddress) {
+    throw new ApiError(409, "Provider transaction has no destination");
+  }
+  const sameDestination =
+    network?.addressKind === "evm"
+      ? provider.destinationAddress.toLowerCase() === row.destinationAddress.toLowerCase()
+      : provider.destinationAddress === row.destinationAddress;
+  if (!sameDestination) {
+    throw new ApiError(409, "Provider transaction destination does not match the withdrawal request");
+  }
+  if (row.circleWalletRecordId) {
+    const [sourceWallet] = await db.select().from(circleWallets).where(eq(circleWallets.id, row.circleWalletRecordId)).limit(1);
+    if (sourceWallet && provider.walletId && provider.walletId !== sourceWallet.circleWalletId) {
+      throw new ApiError(409, "Provider transaction source wallet does not match the withdrawal request");
+    }
+  }
+
   if (provider.state === "COMPLETE") {
     return db.transaction(async (tx) => {
       const [current] = await tx.select().from(withdrawalRequests).where(eq(withdrawalRequests.id, withdrawalId)).limit(1);

@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { isCircleWalletsEnabled } from "./config";
+import { isCircleWalletsConfigured } from "./config";
 import { CircleError, CircleNotConfiguredError } from "./errors";
 import { walletsClient } from "./runtime";
 import { isUuid } from "./ids";
@@ -67,7 +67,7 @@ export async function verifyCircleWebhook(
 ): Promise<{ ok: true; keyId: string } | { ok: false; reason: string }> {
   if (!signature) return { ok: false, reason: "Missing X-Circle-Signature" };
   if (!keyId) return { ok: false, reason: "Missing X-Circle-Key-Id" };
-  if (!isCircleWalletsEnabled()) {
+  if (!isCircleWalletsConfigured()) {
     throw new CircleNotConfiguredError("Circle webhooks cannot be verified on this deployment");
   }
 
