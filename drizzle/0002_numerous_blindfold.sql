@@ -1,0 +1,2 @@
+ALTER TABLE "transactions" ADD COLUMN "idempotency_key" text;--> statement-breakpoint
+CREATE UNIQUE INDEX "transactions_idempotency_key_key" ON "transactions" USING btree ("idempotency_key") WHERE "transactions"."idempotency_key" is not null;

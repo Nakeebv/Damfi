@@ -1,0 +1,39 @@
+node_modules/
+.next/
+*.log
+test-results/
+playwright-report/
+tests/.auth/
+docs/playwright-report.json
+backups/
+.sandbox/
+
+# Credential-bearing environment files
+.env
+.env.*
+!.env.example
+!.env.local.example
+
+# Build and coverage artifacts
+dist/
+build/
+coverage/
+tsconfig.tsbuildinfo
+.claude/
+
+# Keys and certificates
+*.pem
+*.key
+*.p12
+
+# Local databases and dumps
+*.sqlite
+*.sqlite3
+*.db
+*.dump
+*.bak
+
+# Local uploads
+uploads/
+
+.DS_Store
