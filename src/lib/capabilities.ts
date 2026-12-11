@@ -34,7 +34,10 @@ export function getCapabilities(): Capabilities {
   const noahConfig = getNoahConfig();
   const noah = noahConfig.configured;
   return {
-    receiving: noah && noahConfig.settlementAddressUsable,
+    // Noah's bank-deposit workflow is a platform fiat->crypto on-ramp, not a
+    // customer USD balance account. Keep it closed until Noah confirms the
+    // product and the operator records that confirmation.
+    receiving: noah && noahConfig.settlementAddressUsable && noahConfig.customerFiatAccountsConfirmed,
     payouts: noah,
     cryptoWithdrawals: circle.withdrawals.available,
     cryptoDeposits: circle.deposits.available,

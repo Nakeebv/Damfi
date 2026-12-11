@@ -70,6 +70,7 @@ export default async function NoahAdminPage() {
             ["Signing key", config.signingKeyConfigured ? "Present" : "Missing"],
             ["Webhook public key", config.webhookKeyConfigured ? "Present" : "Missing"],
             ["Settlement address", config.settlementAddressConfigured ? "Configured" : "Missing / placeholder"],
+            ["Customer fiat product confirmed", config.customerFiatAccountsConfirmed ? "Yes" : "No — on-ramp only"],
             ["Deposit network", config.depositNetwork],
             ["API base", config.baseUrl],
             ["Quotes recorded", String(quotes[0]?.n ?? 0)],

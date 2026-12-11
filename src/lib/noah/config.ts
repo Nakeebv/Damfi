@@ -19,6 +19,8 @@ export type NoahConfig = {
   settlementAddress: string | null;
   /** False for the known repository placeholder; never send it to Noah. */
   settlementAddressUsable: boolean;
+  /** Operator attestation that Noah confirmed this is a customer fiat-balance product, not an on-ramp. */
+  customerFiatAccountsConfirmed: boolean;
   depositNetwork: string;
   depositFeePct: number | null;
 };
@@ -102,6 +104,7 @@ export function readNoahConfig(env: Record<string, string | undefined> = process
     webhookPublicKey,
     settlementAddress,
     settlementAddressUsable: Boolean(settlementAddress) && !placeholderSettlement,
+    customerFiatAccountsConfirmed: env.NOAH_CUSTOMER_FIAT_ACCOUNTS_CONFIRMED === "true",
     depositNetwork: clean(env.NOAH_DEPOSIT_NETWORK) ?? "Base",
     depositFeePct,
   };
@@ -125,6 +128,7 @@ export function publicNoahConfig() {
     signingKeyConfigured: Boolean(config.signingKey),
     webhookKeyConfigured: Boolean(config.webhookPublicKey),
     settlementAddressConfigured: config.settlementAddressUsable,
+    customerFiatAccountsConfirmed: config.customerFiatAccountsConfirmed,
     depositNetwork: config.depositNetwork,
     baseUrl: config.baseUrl,
   };

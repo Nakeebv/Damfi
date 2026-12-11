@@ -45,11 +45,12 @@ code does not read it. No Circle API call is made by the configuration loader.
 | `DAMFI_INTERNAL_EMAILS` | Allowlist for `/docs` and `/design` | No | DamFi | Both | DamFi operator |
 | `DAMFI_ADMIN_EMAILS` | Admin allowlist; falls back to internal emails | Yes for admin use | DamFi | Both | DamFi operator |
 
-### Deprecated provider variables
+### Noah fiat provider variables
 
 `NOAH_ENV`, `NOAH_API_KEY`, `NOAH_SIGNING_PRIVATE_KEY`, `NOAH_WEBHOOK_PUBLIC_KEY`, `NOAH_BASE_URL`,
-`NOAH_SETTLEMENT_ADDRESS`, `NOAH_DEPOSIT_NETWORK`, `DAMFI_DEPOSIT_FEE_PCT` are no longer read. Historical database
-columns are documented in [legacy-provider-removal.md](./legacy-provider-removal.md).
+`NOAH_SETTLEMENT_ADDRESS`, `NOAH_DEPOSIT_NETWORK` and `DAMFI_DEPOSIT_FEE_PCT` are active again; validation lives in
+`src/lib/noah/config.ts`. The settlement address is **not** a customer balance destination — see
+[provider-ownership.md](./provider-ownership.md) and the sandbox activation report. Historical database columns remain.
 
 ## Derived and code-owned configuration (not environment variables)
 

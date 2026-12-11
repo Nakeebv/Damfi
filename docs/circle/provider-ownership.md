@@ -23,6 +23,12 @@ Circle Mint is a business-level institutional product, not a customer virtual-ac
 - `NOAH_WEBHOOK_PUBLIC_KEY` PEM, with published sandbox/production fallback;
 - `NOAH_SETTLEMENT_ADDRESS`, `NOAH_DEPOSIT_NETWORK`, `DAMFI_DEPOSIT_FEE_PCT`.
 
+**Important:** `NOAH_SETTLEMENT_ADDRESS` is a **platform-controlled destination for the fiat→crypto on-ramp**
+(`POST /workflows/bank-deposit-to-onchain-address`), not a customer USD bank-balance settlement account. The repository
+must not present a deposit made through that workflow as a customer USD ledger balance. The local placeholder is rejected, and `NOAH_CUSTOMER_FIAT_ACCOUNTS_CONFIRMED` remains false until Noah confirms a
+customer fiat-balance product.
+See [sandbox-activation-report.md](./sandbox-activation-report.md).
+
 A missing key leaves fiat disabled; it does not break Circle startup. The current local key is a sandbox key with a signing
 key absent, and the local `NOAH_SETTLEMENT_ADDRESS` is a repository placeholder that the route rejects rather than sending
 to Noah. No live Noah request was made in this task.

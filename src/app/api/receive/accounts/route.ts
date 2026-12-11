@@ -65,7 +65,7 @@ export const POST = route(async (req: Request) => {
   }
   const currency = body.currency;
 
-  if (!isNoahLive()) {
+  if (!isNoahLive() || !getCapabilities().receiving) {
     return NextResponse.json(
       { error: PROVIDER_OFF, code: "provider_unavailable" },
       { status: 503 },
