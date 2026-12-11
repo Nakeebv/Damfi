@@ -3,7 +3,7 @@
 ## Customer flow
 
 1. Customer opens Receive and selects USDC plus a network.
-2. `POST /api/circle/deposit-address` authenticates the session and checks the capability.
+2. `POST /api/circle/wallet` authenticates the session, checks the capability and read-only verification gate, then creates the wallet if needed.
 3. The service returns the customer's Circle wallet address for that chain, creating the wallet if needed.
 4. The UI shows the network, chain code and address. It warns that only USDC on that network is accepted.
 

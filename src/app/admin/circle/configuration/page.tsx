@@ -58,6 +58,8 @@ export default async function CircleConfigurationPage() {
               ["Entity secret present", YES_NO(config.wallets.entitySecretConfigured)],
               ["Wallet set configured", YES_NO(config.wallets.walletSetConfigured)],
               ["Account approval recorded", YES_NO(config.wallets.accountApproved)],
+              ["Read-only sandbox verified", YES_NO(config.wallets.readonlyVerificationPassed)],
+              ["Wallet mutations", config.wallets.readonlyVerificationPassed && config.wallets.enabled ? "Unlocked" : "Locked"],
               ["Gas Station acknowledged", YES_NO(config.wallets.gasStationEnabled)],
               ["Treasury wallets registered", String(readiness.database.treasuryWallets)],
             ].map(([key, value]) => (

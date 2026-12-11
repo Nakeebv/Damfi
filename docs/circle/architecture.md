@@ -25,6 +25,7 @@ ledger is the source of truth for what a customer owns. The two are reconciled; 
 | `src/lib/circle/client.ts` | REST transport: bearer auth, request id, timeouts, GET-only retry, structured errors |
 | `src/lib/circle/entity-secret.ts` | Validate the Entity Secret and call the official SDK's fresh-ciphertext generator per sensitive request |
 | `src/lib/circle/catalog.ts` | Supported networks, chain codes, USDC token IDs, address and amount validation |
+| `src/lib/circle/wallet-creation.ts` | Persisted customer wallet creation attempts, idempotency and failure state |
 | `src/lib/circle/wallets.ts` | Wallet sets, customer/treasury wallets, balances, ownership lookup |
 | `src/lib/circle/transactions.ts` | Transfer submission, transaction retrieval, cancel helper |
 | `src/lib/circle/deposits.ts` | Authoritative inbound validation and exactly-once credit |

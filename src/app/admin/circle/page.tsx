@@ -54,6 +54,7 @@ export default async function CircleOverviewPage() {
             <Link href="/admin/circle/configuration" className="link-underline text-[0.75rem] font-medium text-ink-2">Configuration</Link>
             <Link href="/admin/circle/capabilities" className="link-underline text-[0.75rem] font-medium text-ink-2">Capabilities</Link>
             <Link href="/admin/circle/security" className="link-underline text-[0.75rem] font-medium text-ink-2">Security</Link>
+            <Link href="/admin/circle/wallets" className="link-underline text-[0.75rem] font-medium text-ink-2">Wallets</Link>
           </div>
         </div>
       </section>

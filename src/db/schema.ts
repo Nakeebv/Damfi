@@ -376,6 +376,39 @@ export const circleWallets = pgTable(
 );
 
 /**
+ * One customer-wallet creation attempt per user/blockchain. The row lets the
+ * dashboard show pending/failed creation without pretending a wallet exists.
+ * A successful attempt is linked to circle_wallets by circleWalletId.
+ */
+export const circleWalletCreationRequests = pgTable(
+  "circle_wallet_creation_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    network: text("network").notNull(),
+    blockchain: text("blockchain").notNull(),
+    status: text("status").notNull().default("pending"), // pending | succeeded | failed
+    idempotencyKey: text("idempotency_key").notNull(),
+    circleWalletId: text("circle_wallet_id"),
+    address: text("address"),
+    errorCode: text("error_code"),
+    errorDetail: text("error_detail"),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("circle_wallet_creation_user_blockchain_key").on(t.userId, t.blockchain),
+    index("circle_wallet_creation_status_idx").on(t.status, t.updatedAt),
+    check(
+      "circle_wallet_creation_status_check",
+      sql`${t.status} in ('pending','succeeded','failed')`,
+    ),
+  ],
+);
+
+/**
  * Provider-side Circle transactions observed through the API or a verified
  * webhook. This table is evidence, not the customer ledger.
  */

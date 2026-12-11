@@ -7,7 +7,7 @@ All routes are server-rendered Next.js route handlers. Authenticated responses a
 | Method | Route | Auth | Purpose |
 | --- | --- | --- | --- |
 | GET | `/api/circle/wallet` | session | Owned wallets, addresses, deposit routes, deposits, withdrawals, capability flags |
-| POST | `/api/circle/deposit-address` | session + origin | Return/create the customer's address for one network |
+| POST | `/api/circle/wallet` | session + origin + verification gate | Create/return the customer's wallet and address for one network |
 | POST | `/api/circle/withdrawals/quote` | session | Exact fee, total, min/max, chain code |
 | POST | `/api/circle/withdrawals` | session + KYC + origin + `Idempotency-Key` | Reserve funds and queue a request |
 | GET | `/api/circle/withdrawals` | session | Present in the wallet aggregate; dedicated list is not exposed |

@@ -30,6 +30,8 @@ export default async function CircleSecurityPage() {
               ["Entity secret", STATE(config.wallets.entitySecretConfigured)],
               ["Mint API key", STATE(config.mint.configured)],
               ["Webhook verification", "Public key fetched at receipt"],
+              ["Read-only sandbox verification", config.wallets.readonlyVerificationPassed ? "Passed" : "Not passed"],
+              ["Wallet mutations", config.wallets.readonlyVerificationPassed && config.wallets.enabled ? "Unlocked" : "Locked"],
               ["Credential rotation recorded", config.operational.credentialsRotatedAt ?? "No"],
               ["Secret storage", "Deployment environment / secret manager"],
             ].map(([key, value]) => (

@@ -35,6 +35,7 @@ code does not read it. No Circle API call is made by the configuration loader.
 | `CIRCLE_ACTIVATION_ENABLED` | Production activation gate; also required for external probes | Required for production flows | Cross-cutting | Both | DamFi operator |
 | `CIRCLE_EMERGENCY_DISABLED` | Stops new Circle operations immediately | No (default false) | Cross-cutting | Both | DamFi operator |
 | `CIRCLE_EXTERNAL_PROBES_ENABLED` | Allows authenticated health probes to contact Circle | No (default false) | Cross-cutting | Both | DamFi operator |
+| `CIRCLE_READONLY_VERIFICATION_PASSED` | Records a successful guarded read-only sandbox verification; unlocks wallet mutations | No (default false) | Cross-cutting | Both | DamFi operator after evidence |
 | `CIRCLE_WEBHOOK_ENDPOINT` | Optional absolute public webhook URL override | No | Wallets webhooks | Both | DamFi operator / hosting |
 | `CIRCLE_REQUEST_TIMEOUT_MS` | Per-request Circle timeout, 1000–120000 ms | No (default 20000) | Cross-cutting | Both | DamFi |
 | `CIRCLE_GET_RETRY_ATTEMPTS` | Total attempts for idempotent GETs, 1–5 | No (default 3) | Cross-cutting | Both | DamFi |
@@ -66,7 +67,7 @@ columns are documented in [legacy-provider-removal.md](./legacy-provider-removal
 | Official Wallets SDK | `@circle-fin/developer-controlled-wallets` `10.8.1` | `package.json`; used for fresh entity-secret ciphertext |
 | USDC token ids and chain codes | Per environment | Circle token table; cached in `catalog.ts` |
 | Wallet account type | SCA on EVM, EOA on Solana | `src/lib/circle/wallets.ts` |
-| Required Circle tables | 8 tables from migration 0008 | `src/lib/circle/readiness.ts` |
+| Required Circle tables | 9 tables: 0008 Circle tables plus 0009 wallet-creation attempts | `src/lib/circle/readiness.ts` |
 
 ## Dependency and validation rules
 
@@ -81,6 +82,7 @@ columns are documented in [legacy-provider-removal.md](./legacy-provider-removal
 | Production Wallets without `CIRCLE_WALLETS_ACCOUNT_APPROVED` | Startup error |
 | `CIRCLE_MINT_ENABLED=true` without key or approval | Startup error |
 | `CIRCLE_EXTERNAL_PROBES_ENABLED=true` without activation | Startup error |
+| `CIRCLE_READONLY_VERIFICATION_PASSED=true` without Wallets key + Entity Secret | Startup error |
 | Webhook endpoint non-HTTPS in production | Startup error |
 | Timeout outside 1000–120000 | Startup error |
 | Retries outside 1–5 | Startup error |

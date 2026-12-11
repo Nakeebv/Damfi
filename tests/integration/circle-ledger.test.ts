@@ -20,12 +20,14 @@ describeDb("Circle ledger integration (isolated database)", () => {
   let resetCircleConfigForTests: typeof import("@/lib/circle/config").resetCircleConfigForTests;
   let setCircleFetchForTesting: typeof import("@/lib/circle/runtime").setCircleFetchForTesting;
   let setEntitySecretCiphertextProviderForTesting: typeof import("@/lib/circle/entity-secret").setEntitySecretCiphertextProviderForTesting;
+  let requestCustomerWallet: typeof import("@/lib/circle/wallet-creation").requestCustomerWallet;
 
   const address = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
   const destination = "0x1234567890AbcdEF1234567890aBcdef12345678";
   const tokenId = "bdf128b4-827b-5267-8f9e-243694989b5f";
   let nextTransferState = "INITIATED";
   let failNextTransfer = false;
+  let failNextWalletCreation = false;
   let nextProviderTx = crypto.randomUUID();
 
   beforeAll(async () => {
@@ -35,6 +37,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
     process.env.CIRCLE_ENTITY_SECRET = "b".repeat(64);
     process.env.CIRCLE_WALLETS_ENABLED = "true";
     process.env.CIRCLE_WITHDRAWALS_ENABLED = "true";
+    process.env.CIRCLE_READONLY_VERIFICATION_PASSED = "true";
 
     const dbmod = await import("@/db");
     pool = dbmod.pool;
@@ -58,6 +61,27 @@ describeDb("Circle ledger integration (isolated database)", () => {
           data: {
             tokenBalances: [
               { amount: "1000.000000", token: { id: tokenId, blockchain: "BASE-SEPOLIA", symbol: "USDC", decimals: 6 } },
+            ],
+          },
+        });
+      }
+      if (url.endsWith("/v1/w3s/developer/wallets") && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        if (failNextWalletCreation) {
+          return Response.json({ code: 155101, message: "Wallet creation rejected" }, { status: 400 });
+        }
+        const blockchain = body.blockchains?.[0];
+        return Response.json({
+          data: {
+            wallets: [
+              {
+                id: crypto.randomUUID(),
+                address: "0x1111111111111111111111111111111111111111",
+                blockchain,
+                walletSetId: body.walletSetId,
+                state: "LIVE",
+                refId: body.metadata?.[0]?.refId,
+              },
             ],
           },
         });
@@ -96,6 +120,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
     executeWithdrawal = withdrawals.executeWithdrawal;
     applyWithdrawalProviderState = withdrawals.applyWithdrawalProviderState;
     getOwnedWallet = (await import("@/lib/circle/wallets")).getOwnedWallet;
+    requestCustomerWallet = (await import("@/lib/circle/wallet-creation")).requestCustomerWallet;
 
     const user = await pool.query(
       `insert into users (email, password_hash, full_name, tag, country, kyc_status)
@@ -111,7 +136,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
     otherUserId = other.rows[0].id;
 
     await pool.query(
-      "truncate circle_webhook_events, circle_transactions, withdrawal_requests, journal_entries, journals, ledger_accounts, transactions, balances, circle_wallets restart identity cascade",
+      "truncate circle_webhook_events, circle_transactions, withdrawal_requests, circle_wallet_creation_requests, journal_entries, journals, ledger_accounts, transactions, balances, circle_wallets restart identity cascade",
     );
     const set = await pool.query(
       `insert into circle_wallet_sets (environment, circle_wallet_set_id, name)
@@ -132,10 +157,16 @@ describeDb("Circle ledger integration (isolated database)", () => {
   beforeEach(async () => {
     nextTransferState = "INITIATED";
     failNextTransfer = false;
+    failNextWalletCreation = false;
     nextProviderTx = crypto.randomUUID();
     await pool.query(
       "truncate circle_webhook_events, circle_transactions, withdrawal_requests, journal_entries, journals, ledger_accounts, transactions, balances restart identity cascade",
     );
+    await pool.query(
+      "delete from circle_wallet_creation_requests where user_id = $1 and blockchain = 'ETH-SEPOLIA'",
+      [userId],
+    );
+    await pool.query("delete from circle_wallets where user_id = $1 and blockchain = 'ETH-SEPOLIA'", [userId]);
     await pool.query(
       "insert into balances (user_id, asset, amount) values ($1, 'USDC', 100) on conflict (user_id, asset) do update set amount = 100",
       [userId],
@@ -146,6 +177,42 @@ describeDb("Circle ledger integration (isolated database)", () => {
     setEntitySecretCiphertextProviderForTesting(null);
     setCircleFetchForTesting(null);
     await pool.end();
+  });
+
+  it("creates a customer wallet once and records the attempt", async () => {
+    const first = await requestCustomerWallet(userId, "Ethereum");
+    expect(first.wallet.blockchain).toBe("ETH-SEPOLIA");
+    expect(first.wallet.address).toMatch(/^0x[0-9a-f]{40}$/i);
+    expect(first.attempt.status).toBe("succeeded");
+
+    const second = await requestCustomerWallet(userId, "Ethereum");
+    expect(second.wallet.circleWalletId).toBe(first.wallet.circleWalletId);
+
+    const wallets = await pool.query("select count(*)::int as n from circle_wallets where user_id = $1 and blockchain = 'ETH-SEPOLIA'", [userId]);
+    expect(wallets.rows[0].n).toBe(1);
+    const attempts = await pool.query("select status, circle_wallet_id from circle_wallet_creation_requests where user_id = $1 and blockchain = 'ETH-SEPOLIA'", [userId]);
+    expect(attempts.rows).toHaveLength(1);
+    expect(attempts.rows[0].status).toBe("succeeded");
+    expect(attempts.rows[0].circle_wallet_id).toBe(first.wallet.circleWalletId);
+  });
+
+  it("records a failed wallet creation without a wallet", async () => {
+    failNextWalletCreation = true;
+    await expect(requestCustomerWallet(userId, "Ethereum")).rejects.toThrow();
+    const wallets = await pool.query("select count(*)::int as n from circle_wallets where user_id = $1 and blockchain = 'ETH-SEPOLIA'", [userId]);
+    expect(wallets.rows[0].n).toBe(0);
+    const attempts = await pool.query("select status, error_code from circle_wallet_creation_requests where user_id = $1 and blockchain = 'ETH-SEPOLIA'", [userId]);
+    expect(attempts.rows).toHaveLength(1);
+    expect(attempts.rows[0].status).toBe("failed");
+    expect(attempts.rows[0].error_code).toBeTruthy();
+  });
+
+  it("refuses wallet creation when read-only verification has not passed", async () => {
+    process.env.CIRCLE_READONLY_VERIFICATION_PASSED = "false";
+    resetCircleConfigForTests();
+    await expect(requestCustomerWallet(userId, "Ethereum")).rejects.toMatchObject({ code: "circle_wallet_verification_required" });
+    process.env.CIRCLE_READONLY_VERIFICATION_PASSED = "true";
+    resetCircleConfigForTests();
   });
 
   it("credits a COMPLETE inbound deposit exactly once", async () => {
@@ -177,6 +244,34 @@ describeDb("Circle ledger integration (isolated database)", () => {
        group by j.id having sum(e.debit) <> sum(e.credit)`,
     );
     expect(unbalanced.rowCount).toBe(0);
+  });
+
+  it("does not credit a pending inbound deposit, then credits it once on COMPLETE", async () => {
+    const base = {
+      id: nextProviderTx,
+      blockchain: "BASE-SEPOLIA",
+      transactionType: "INBOUND" as const,
+      walletId: circleWalletId,
+      tokenId,
+      amounts: ["2.5"],
+      destinationAddress: address,
+      sourceAddress: "0x9999999999999999999999999999999999999999",
+      txHash: "0xpending",
+    };
+    const pending = await applyInboundTransaction({ ...base, state: "CONFIRMED" as const });
+    expect(pending.status).toBe("pending");
+    const afterPending = await pool.query("select amount from balances where user_id = $1 and asset = 'USDC'", [userId]);
+    expect(Number(afterPending.rows[0].amount)).toBe(100);
+
+    const credited = await applyInboundTransaction({ ...base, state: "COMPLETE" as const });
+    expect(credited.status).toBe("credited");
+    const afterCredit = await pool.query("select amount from balances where user_id = $1 and asset = 'USDC'", [userId]);
+    expect(Number(afterCredit.rows[0].amount)).toBe(102.5);
+
+    const duplicate = await applyInboundTransaction({ ...base, state: "COMPLETE" as const });
+    expect(duplicate.status).toBe("duplicate");
+    const final = await pool.query("select amount from balances where user_id = $1 and asset = 'USDC'", [userId]);
+    expect(Number(final.rows[0].amount)).toBe(102.5);
   });
 
   it("rejects an inbound transaction whose destination is not the recorded wallet", async () => {

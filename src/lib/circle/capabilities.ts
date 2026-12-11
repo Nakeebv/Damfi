@@ -1,6 +1,7 @@
 import {
   getCircleConfig,
   isCircleMintConfigured,
+  isCircleWalletMutationsEnabled,
   isCircleWalletsConfigured,
   isCircleWalletsEnabled,
   isCircleWithdrawalsEnabled,
@@ -24,6 +25,7 @@ export type CircleCapabilities = {
   environment: "sandbox" | "production";
   emergencyDisabled: boolean;
   wallets: CircleProductStatus;
+  walletMutations: CircleProductStatus;
   deposits: CircleProductStatus;
   withdrawals: CircleProductStatus;
   gasStation: CircleProductStatus;
@@ -45,6 +47,7 @@ export function getCircleCapabilities(): CircleCapabilities {
   const config = getCircleConfig();
   const walletsConfigured = isCircleWalletsConfigured();
   const walletsEnabled = isCircleWalletsEnabled();
+  const mutationsEnabled = isCircleWalletMutationsEnabled();
   const mintEnabled = isCircleMintConfigured();
   const emergency = config.emergencyDisabled;
   const emergencyReason = emergency ? "Circle operations are stopped by the emergency disable switch." : null;
@@ -63,24 +66,46 @@ export function getCircleCapabilities(): CircleCapabilities {
               ? "Circle Wallets credentials are not configured on this deployment."
               : "Circle Wallets are configured but not enabled by the operator."),
     ),
-    deposits: status(
-      walletsEnabled,
+    walletMutations: status(
+      mutationsEnabled,
       config.wallets.enabled,
       walletsConfigured,
-      walletsEnabled
-        ? null
-        : "Crypto deposit addresses are unavailable until Circle Wallets is configured and enabled.",
+      emergencyReason ??
+        (!walletsConfigured
+          ? "Circle Wallets credentials are not configured on this deployment."
+          : !config.wallets.enabled
+            ? "Circle Wallets are not enabled by the operator."
+            : !config.wallets.readonlyVerificationPassed
+              ? "Wallet creation is locked until the read-only Circle sandbox verification passes."
+              : "Wallet mutations are unavailable."),
+    ),
+    deposits: status(
+      mutationsEnabled,
+      config.wallets.enabled,
+      walletsConfigured,
+      emergencyReason ??
+        (!walletsConfigured
+          ? "Circle Wallets credentials are not configured on this deployment."
+          : !config.wallets.enabled
+            ? "Circle Wallets are not enabled by the operator."
+            : !config.wallets.readonlyVerificationPassed
+              ? "Wallet creation and deposit addresses are locked until the read-only Circle sandbox verification passes."
+              : "Crypto deposit addresses are unavailable."),
     ),
     withdrawals: status(
       isCircleWithdrawalsEnabled(),
       config.wallets.enabled,
       walletsConfigured,
       emergencyReason ??
-        (walletsEnabled && !config.wallets.withdrawalsEnabled
-          ? "Crypto withdrawals are disabled by the operator."
-          : walletsEnabled
-            ? null
-            : "Crypto withdrawals are unavailable until Circle Wallets is configured and enabled."),
+        (!walletsConfigured
+          ? "Circle Wallets credentials are not configured on this deployment."
+          : !config.wallets.enabled
+            ? "Circle Wallets are not enabled by the operator."
+            : !config.wallets.readonlyVerificationPassed
+              ? "Crypto withdrawals are locked until the read-only Circle sandbox verification passes."
+              : !config.wallets.withdrawalsEnabled
+                ? "Crypto withdrawals are disabled by the operator."
+                : "Crypto withdrawals are unavailable."),
     ),
     gasStation: status(
       walletsEnabled && config.wallets.gasStationEnabled,
@@ -156,6 +181,7 @@ export function publicCircleProductStatus() {
   return {
     environment: capabilities.environment,
     wallets: capabilities.wallets.available,
+    walletCreation: capabilities.walletMutations.available,
     deposits: capabilities.deposits.available,
     withdrawals: capabilities.withdrawals.available,
     mint: capabilities.mintBalances.available,

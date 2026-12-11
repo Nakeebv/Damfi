@@ -6,7 +6,8 @@
 > [configuration-reconciliation.md](./configuration-reconciliation.md). The no-API-call and no-funds-movement guarantees in
 > this report still hold. Current local readiness after recovery: **credentials present**, wallet-set id configured,
 > operator enablement and activation off, external verification not attempted, overall `CONFIGURATION_INCOMPLETE`.
-> Unit tests are now 51/51 (10 files); EURC is discovered but disabled.
+> Unit tests are now 56/56 (11 files); EURC is discovered but disabled. The customer wallet dashboard and persisted
+> wallet-creation attempts are implemented, but mutations remain locked behind the read-only verification gate.
 
 # Pre-API Circle readiness report
 
@@ -60,7 +61,7 @@ Implementation commit `bd078f8`: **51 files changed, 3,519 insertions, 486 delet
 | Documentation | `docs/circle/README.md`, `architecture.md`, `wallets.md`, `mint.md`, `cpn.md`, `webhook-setup.md`, `gas-station.md`, `sandbox-setup.md`, `production-setup.md`, `operations-runbook.md`, `activation-checklist.md`, matrix/security/testing/admin/API docs |
 | Renames | `wallet-creation.md`→`wallets.md`, `circle-mint-integration.md`→`mint.md`, `cpn-access-limitations.md`→`cpn.md`, `webhook-processing.md`→`webhook-setup.md`, `production-activation.md`→`production-setup.md` |
 
-No database migration was added; migration 0008 already exists.
+The pre-API milestone added no migration. The subsequent dashboard milestone adds additive migration 0009 for wallet-creation attempts.
 
 ## 4. Configuration variables implemented
 
@@ -198,8 +199,8 @@ The old `verify-integrity` deleted all transactions/balances for shared test use
 | `npm run typecheck` | Pass |
 | `npm run lint` | Pass |
 | `npm run build` | Pass |
-| `npm run test:unit` | 51/51 pass (10 files) |
-| `npm run test:integration` (isolated DB) | 5/5 pass |
+| `npm run test:unit` | 56/56 pass (11 files) |
+| `npm run test:integration` (isolated DB) | 9/9 pass |
 | `npm run verify:env` | 22/22 pass |
 | `npm run verify:readiness` | 18/18 pass |
 | `npm run verify:integrity:guard` | 4/4 pass |
@@ -208,7 +209,7 @@ The old `verify-integrity` deleted all transactions/balances for shared test use
 | `npm run verify:lifecycle` | 8/8 pass |
 | `npm run verify:precision` | 4/4 pass |
 | `npm run verify:security` | 14/14 pass |
-| Playwright E2E (desktop + mobile, a11y, responsive, admin readiness) | 123/123 pass (re-run after recovery) |
+| Playwright E2E (desktop + mobile, a11y, responsive, wallet/admin dashboards) | 131/131 pass |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 
 All Circle transport in tests is injected. No test contacts Circle. The readiness test substitutes a throwing `fetch` and

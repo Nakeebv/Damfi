@@ -28,7 +28,7 @@ const ROUTES: [string, string, string, string][] = [
   ["POST", "/api/auth/signup · login · logout · logout-all", "—", "Session lifecycle. Rate-limited and same-origin enforced."],
   ["GET", "/api/wallet", "—", "Ledger balances, capability matrix, legacy account records, recent activity."],
   ["GET", "/api/circle/wallet", "—", "Owned Circle wallets, real deposit addresses, deposits and withdrawal requests."],
-  ["POST", "/api/circle/deposit-address", "POST /v1/w3s/developer/wallets", "Creates or returns the customer's Circle address for one network."],
+  ["POST", "/api/circle/wallet", "POST /v1/w3s/developer/wallets", "Creates or returns the customer's Circle address for one network."],
   ["POST", "/api/circle/withdrawals/quote", "—", "Exact DamFi fee, total and limits before review."],
   ["POST", "/api/circle/withdrawals", "—", "Reserves funds and queues a withdrawal request for review."],
   ["POST", "/api/circle/withdrawals/[id]/cancel", "—", "Customer cancellation before provider submission; releases the reservation."],
@@ -244,7 +244,7 @@ npm run verify:ledger       # double-entry invariants and balance reconciliation
 
           <H id="flows">Money flows</H>
           <h3 className="text-[1rem] font-semibold">Deposit — on-chain USDC into the ledger</h3>
-          <Code>{`1. POST /api/circle/deposit-address { network }
+          <Code>{`1. POST /api/circle/wallet { network }
    → ensure wallet set → POST /v1/w3s/developer/wallets
    ← Circle wallet id + address (persisted with DamFi ownership)
 2. External sender transfers USDC on the same network

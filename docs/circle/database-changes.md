@@ -62,3 +62,10 @@ It does not modify amounts, timestamps, journals or balances.
 The application can be rolled back by reverting the code; the added columns are nullable/defaulted and do not break the prior
 schema. Dropping the new tables is safe for financial history because they contain provider evidence, not the ledger. Take a
 backup before any drop. See `rollback-and-recovery.md`.
+
+
+## Migration 0009 — wallet creation attempts
+
+`drizzle/0009_handy_synch.sql` is additive. It creates `circle_wallet_creation_requests` with a unique
+`(user_id, blockchain)` index and a `pending | succeeded | failed` status check. It stores no credential, address before
+the provider returns one, or ledger balance. The 0008 financial tables and historical rows are unchanged.

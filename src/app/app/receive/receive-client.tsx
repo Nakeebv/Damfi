@@ -14,7 +14,17 @@ import { api } from "@/components/ui/client";
 import { BRAND } from "@/lib/brand";
 
 type CircleWalletData = {
-  circle: { environment: string; wallets: boolean; deposits: boolean; withdrawals: boolean; mint: boolean; cpn: boolean };
+  circle: {
+    environment: string;
+    wallets: boolean;
+    deposits: boolean;
+    withdrawals: boolean;
+    mint: boolean;
+    cpn: boolean;
+    walletCreation?: boolean;
+    walletCreationReason?: string | null;
+    readonlyVerified?: boolean;
+  };
   routes: { id: string; label: string; blockchain: string; addressKind: "evm" | "sol"; asset: string }[];
   wallets: { network: string; label: string; address: string; blockchain: string; state: string }[];
 };
@@ -129,7 +139,7 @@ function CircleDepositPanel() {
     setBusy(true);
     setError(null);
     try {
-      await api("/api/circle/deposit-address", { body: { network: activeNetwork } });
+      await api("/api/circle/wallet", { body: { network: activeNetwork } });
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -147,7 +157,10 @@ function CircleDepositPanel() {
     return (
       <UnavailableState
         title="Crypto receiving isn't available on this account"
-        reason="Crypto receiving is not enabled on this deployment. No deposit address is shown until it is."
+        reason={
+          data.circle.walletCreationReason ??
+          "Crypto receiving is not enabled on this deployment. No deposit address is shown until it is."
+        }
         requirement={<a href={`mailto:${BRAND.supportEmail}`} className="link-underline font-medium text-[var(--bank-cta-text)]">Contact support</a>}
       />
     );

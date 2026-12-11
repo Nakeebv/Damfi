@@ -6,6 +6,7 @@
 | --- | --- |
 | `/admin` | Operational overview and Circle environment summary |
 | `/admin/circle` | Readiness overview, blockers, treasury wallets; no provider probe |
+| `/admin/circle/wallets` | Customer wallet mappings, creation attempts/failures, provider transaction references; no provider call |
 | `/admin/circle/configuration` | Configuration presence, missing requirements, networks/assets, safeguards |
 | `/admin/circle/capabilities` | Full capability matrix with implementation/configuration/approval/verification columns |
 | `/admin/circle/security` | Credential presence, entity-secret/recovery handling, webhook preparation, production safeguards |

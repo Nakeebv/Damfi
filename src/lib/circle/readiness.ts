@@ -119,12 +119,13 @@ export const REQUIRED_CIRCLE_TABLES = [
   "circle_webhook_events",
   "withdrawal_requests",
   "circle_reconciliation_issues",
+  "circle_wallet_creation_requests",
   "circle_mint_bank_accounts",
   "circle_mint_deposits",
 ] as const;
 
-/** drizzle/0008 is the Circle migration; later migrations keep this true. */
-export const REQUIRED_MIGRATION_COUNT = 9;
+/** drizzle/0009 adds persisted wallet-creation attempts; later migrations keep this true. */
+export const REQUIRED_MIGRATION_COUNT = 10;
 
 const cap = (input: {
   id: string;
@@ -226,7 +227,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       id: "wallets.wallet_sets",
       name: "Wallet sets",
       implemented: true,
-      configured: walletsCredentials && config.wallets.enabled,
+      configured: walletsCredentials && config.wallets.enabled && config.wallets.readonlyVerificationPassed,
       credentialsPresent: walletsCredentials,
       missing: walletsCredentials ? [] : ["CIRCLE_API_KEY and CIRCLE_ENTITY_SECRET"],
       blockers: schemaReady ? [] : ["Required Circle database tables are missing"],
@@ -237,12 +238,13 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       id: "wallets.customer_wallets",
       name: "Customer wallets",
       implemented: true,
-      configured: walletsCredentials && config.wallets.enabled && schemaReady,
+      configured: walletsCredentials && config.wallets.enabled && config.wallets.readonlyVerificationPassed && schemaReady,
       credentialsPresent: walletsCredentials,
       approval: { required: production, state: walletsApproved ? "approved" : production ? "not_approved" : "unknown" },
       missing: [
         ...(walletsCredentials ? [] : ["CIRCLE_API_KEY and CIRCLE_ENTITY_SECRET"]),
         ...(config.wallets.enabled ? [] : ["CIRCLE_WALLETS_ENABLED=true"]),
+        ...(config.wallets.readonlyVerificationPassed ? [] : ["CIRCLE_READONLY_VERIFICATION_PASSED=true"]),
       ],
       blockers: schemaReady ? [] : ["Required Circle database tables are missing"],
       remediation: ["Complete sandbox configuration; production also requires account approval and activation."],
@@ -263,7 +265,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       id: "wallets.addresses",
       name: "Address generation and ownership",
       implemented: true,
-      configured: walletsCredentials && schemaReady && config.wallets.enabled,
+      configured: walletsCredentials && schemaReady && config.wallets.enabled && config.wallets.readonlyVerificationPassed,
       credentialsPresent: walletsCredentials,
       missing: schemaReady ? [] : ["Circle wallet mapping tables"],
       documentation: ["docs/circle/wallets.md"],
@@ -272,7 +274,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       id: "wallets.balances",
       name: "Wallet balances",
       implemented: true,
-      configured: walletsCredentials && config.wallets.enabled,
+      configured: walletsCredentials && config.wallets.enabled && config.wallets.readonlyVerificationPassed,
       credentialsPresent: walletsCredentials,
       documentation: ["docs/circle/wallets.md"],
     }),
@@ -280,7 +282,12 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       id: "wallets.transfers",
       name: "USDC transfer submission",
       implemented: true,
-      configured: walletsCredentials && config.wallets.enabled && config.wallets.withdrawalsEnabled && schemaReady,
+      configured:
+        walletsCredentials &&
+        config.wallets.enabled &&
+        config.wallets.readonlyVerificationPassed &&
+        config.wallets.withdrawalsEnabled &&
+        schemaReady,
       credentialsPresent: walletsCredentials,
       approval: { required: production, state: walletsApproved ? "approved" : production ? "not_approved" : "unknown" },
       missing: config.wallets.withdrawalsEnabled ? [] : ["CIRCLE_WITHDRAWALS_ENABLED"],
@@ -294,7 +301,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       id: "wallets.transaction_status",
       name: "Transaction status and settlement",
       implemented: true,
-      configured: walletsCredentials && config.wallets.enabled,
+      configured: walletsCredentials && config.wallets.enabled && config.wallets.readonlyVerificationPassed,
       credentialsPresent: walletsCredentials,
       documentation: ["docs/circle/withdrawals.md", "docs/circle/webhook-setup.md"],
     }),
@@ -516,6 +523,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
     { id: "secure-cookies", satisfied: !production || input.cookieSecure, detail: "COOKIE_SECURE must be true behind HTTPS." },
     { id: "https-origin", satisfied: !production || Boolean(input.appUrl?.startsWith("https://")), detail: "APP_URL must be HTTPS in production." },
     { id: "webhook-endpoint", satisfied: Boolean(webhookEndpoint), detail: "A public webhook endpoint must be configured." },
+    { id: "readonly-verification", satisfied: config.wallets.readonlyVerificationPassed, detail: "CIRCLE_READONLY_VERIFICATION_PASSED must be true before wallet mutations." },
     { id: "emergency-stop", satisfied: !config.emergencyDisabled, detail: "Emergency disable must be off for activation." },
     { id: "external-probes", satisfied: !config.externalProbesEnabled, detail: "External probes stay disabled during the pre-API phase." },
   ];
@@ -526,6 +534,9 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
   if (config.emergencyDisabled) blockers.push("Emergency disable switch is on.");
   if (!walletsCredentials) blockers.push("Circle Wallets credentials are not configured.");
   if (!config.wallets.enabled) blockers.push("Circle Wallets are not enabled by the operator.");
+  if (!config.wallets.readonlyVerificationPassed) {
+    blockers.push("Read-only Circle sandbox verification has not passed; wallet creation and other mutations are locked.");
+  }
   if (!webhookEndpoint) blockers.push("No public webhook endpoint is configured.");
   if (!treasuryConfigured) blockers.push("No treasury wallet is registered.");
   if (production && !config.activationEnabled) blockers.push("Production activation flag is off.");

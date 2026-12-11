@@ -10,6 +10,9 @@ Wallet sets are not per-customer containers. Creating one set per customer would
 
 ## Customer wallet
 
+`requestCustomerWallet(userId, networkId)` wraps `ensureCustomerWallet` with a persisted attempt row and is the only
+customer creation entry point (`POST /api/circle/wallet`).
+
 `ensureCustomerWallet(userId, networkId)`:
 
 1. Resolve the network from the DamFi catalogue.
@@ -60,7 +63,9 @@ EURC and other tokens are documented by Circle but not enabled for DamFi custody
 
 | Condition | Behaviour |
 | --- | --- |
-| Wallets disabled | HTTP 503 from the deposit-address route; UI unavailable state |
+| Wallets disabled or read-only verification not passed | HTTP 503 from `POST /api/circle/wallet`; UI shows a locked state |
+| Creation provider 4xx | Attempt row marked `failed`; no wallet or address written |
+| Creation 5xx/timeout | Attempt row marked `failed`; retry reuses the same provider idempotency key |
 | Credentials missing | Startup accepts a disabled integration; operations return 503 |
 | Circle 4xx on wallet creation | Safe message; no wallet row is written |
 | Circle 5xx/timeout on wallet creation | No row is written; a retry uses the same idempotency key |
@@ -96,7 +101,10 @@ EVM chains; Solana has a separate address. A treasury wallet has `purpose = 'tre
 
 - Circle issues a one-time recovery file when the entity secret is registered. It is the only reset mechanism.
 - Losing both the entity secret and recovery file makes existing wallets unrecoverable.
-- Wallet creation is asynchronous at Circle's boundary and may be retried with the same idempotency key.
+- Wallet creation is recorded as `pending`, `succeeded` or `failed` in `circle_wallet_creation_requests`. A retry uses the
+  same provider idempotency key; no duplicate wallet is created.
+- Wallet mutations require `CIRCLE_READONLY_VERIFICATION_PASSED=true` **and** `CIRCLE_WALLETS_ENABLED=true`. The current
+  local key is unrotated, so the gate is false.
 - Circle may return a wallet on a different chain if the request is malformed; DamFi rejects that response.
 - Unsupported precision assets are not exposed, even if Circle supports them.
 - An address is valid only for the asset and network shown. Do not reuse it across networks.

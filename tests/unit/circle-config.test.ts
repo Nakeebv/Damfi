@@ -26,6 +26,7 @@ const KEYS = [
   "CIRCLE_ACTIVATION_ENABLED",
   "CIRCLE_EMERGENCY_DISABLED",
   "CIRCLE_EXTERNAL_PROBES_ENABLED",
+  "CIRCLE_READONLY_VERIFICATION_PASSED",
   "CIRCLE_WEBHOOK_ENDPOINT",
   "CIRCLE_REQUEST_TIMEOUT_MS",
   "CIRCLE_GET_RETRY_ATTEMPTS",
@@ -127,6 +128,11 @@ describe("Circle configuration validation", () => {
       CIRCLE_ENTITY_SECRET: "a".repeat(64),
     });
     expect(() => getCircleConfig()).toThrow(/LIVE_API_KEY/);
+  });
+
+  it("requires credentials before the read-only verification gate can be recorded", () => {
+    configure({ CIRCLE_ENV: "sandbox", CIRCLE_READONLY_VERIFICATION_PASSED: "true" });
+    expect(() => getCircleConfig()).toThrow(/CIRCLE_READONLY_VERIFICATION_PASSED/);
   });
 
   it("rejects malformed operational values", () => {

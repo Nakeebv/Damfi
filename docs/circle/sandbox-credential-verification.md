@@ -79,6 +79,10 @@ The script:
 - performs no wallet-set/wallet creation, webhook registration, signing, transfer, blockchain or ledger write;
 - prints masked IDs/addresses and sanitized errors only.
 
+After reviewing the sanitized output and confirming the wallet set is accessible, set
+`CIRCLE_READONLY_VERIFICATION_PASSED=true` in the deployment environment. Keep `CIRCLE_WALLETS_ENABLED=false` until the
+separately authorized controlled wallet-creation test.
+
 Expected evidence after rotation:
 
 | Result | Meaning |

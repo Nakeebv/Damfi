@@ -61,7 +61,7 @@ verified" means it was exercised against Circle, which it was not.
 | --- | --- | --- | --- | --- | --- | --- |
 | Create wallet set | `POST /v1/w3s/developer/walletSets` | Circle Wallets account, `CIRCLE_API_KEY`, registered `CIRCLE_ENTITY_SECRET` | Testnet + mainnet, one host (`api.circle.com`) | Any supported chain | Yes (`ensureWalletSet`) | No |
 | Get wallet set | `GET /v1/w3s/walletSets/{id}` | Same | Same | — | Yes | No |
-| Create customer wallet | `POST /v1/w3s/developer/wallets` | Same | Same | `BASE`, `ETH`, `MATIC`, `SOL`, `ARB`, `OP` (+ testnets) | Yes (`ensureCustomerWallet`) | No |
+| Create customer wallet | `POST /v1/w3s/developer/wallets` | Same | Same | `BASE`, `ETH`, `MATIC`, `SOL`, `ARB`, `OP` (+ testnets) | Yes (`requestCustomerWallet`; gated) | No |
 | Create treasury wallet | `POST /v1/w3s/developer/wallets` | Same | Same | Same | Yes (admin action) | No |
 | Retrieve wallet | `GET /v1/w3s/wallets/{id}` | Same | Same | — | Yes | No |
 | List wallets | `GET /v1/w3s/wallets` | Same | Same | — | Used for health check | No |

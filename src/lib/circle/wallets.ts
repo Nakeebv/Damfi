@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { circleWallets, circleWalletSets } from "@/db/schema";
-import { getCircleConfig } from "./config";
+import { getCircleConfig, isCircleWalletMutationsEnabled } from "./config";
 import { CircleError } from "./errors";
 import { entitySecretCiphertext } from "./entity-secret";
 import { uuidV5 } from "./ids";
@@ -122,6 +122,12 @@ export type CustomerWalletRecord = typeof circleWallets.$inferSelect;
  * the returned wallet is verified against the requested chain and owner tag.
  */
 export async function ensureCustomerWallet(userId: string, networkId: string): Promise<CustomerWalletRecord> {
+  if (!isCircleWalletMutationsEnabled()) {
+    throw new CircleError(
+      "Wallet creation is locked until the read-only Circle sandbox verification passes",
+      { status: 503, code: "circle_wallet_verification_required" },
+    );
+  }
   const network = circleNetworkById(networkId);
   if (!network) throw new CircleError("Unsupported Circle network", { status: 400, code: "circle_network_unsupported" });
 
@@ -243,6 +249,12 @@ export type WalletBalance = {
  * as a customer balance. Creating one is an explicit admin operation.
  */
 export async function ensureTreasuryWallet(networkId: string): Promise<CustomerWalletRecord> {
+  if (!isCircleWalletMutationsEnabled()) {
+    throw new CircleError(
+      "Treasury wallet creation is locked until the read-only Circle sandbox verification passes",
+      { status: 503, code: "circle_wallet_verification_required" },
+    );
+  }
   const network = circleNetworkById(networkId);
   if (!network) throw new CircleError("Unsupported Circle network", { status: 400, code: "circle_network_unsupported" });
   const config = getCircleConfig();

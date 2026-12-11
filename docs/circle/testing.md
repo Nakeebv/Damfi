@@ -76,6 +76,9 @@ It never deletes rows from the application database. The shared `damfi` database
 | Deposit/withdrawal accounting | Real PostgreSQL, mocked Circle |
 | Readiness/no external calls | Pure evaluation + guard test |
 | Admin readiness pages | Playwright: 9 tests across desktop and mobile |
+| Customer wallet dashboard | Playwright: locked creation, no fake address, copy-address fixture |
+| Wallet creation attempts | Integration: idempotent success, provider failure, verification gate |
+| Pending deposit | Integration: CONFIRMED does not credit; COMPLETE credits once |
 | Safe integrity cleanup | Isolated DB created/dropped; shared counts unchanged |
 | Circle API acceptance | **Not verified** |
 | Wallet/address/webhook/Mint/CPN | **Not verified** |

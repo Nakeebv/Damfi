@@ -7,7 +7,7 @@ import { ApiError } from "@/lib/http";
 import { credit, debit, record } from "@/lib/ledger";
 import { applyPercent, formatUnits, parseDecimal, toDbFixed8 } from "@/lib/decimal";
 import { getActivePricing, type PricingRule } from "@/lib/pricing";
-import { getCircleConfig, isCircleWithdrawalsEnabled } from "./config";
+import { getCircleConfig, isCircleWalletMutationsEnabled, isCircleWithdrawalsEnabled } from "./config";
 import { circleAssetPrecision, circleNetworkById, circleTokenId, validateCircleAddress } from "./catalog";
 import { CircleError, isDefinitiveCircleRejection } from "./errors";
 import { ensureCustomerWallet, findTreasuryWallet, getWalletBalances } from "./wallets";

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, ChevronRight, CircleDollarSign, Landmark, Wallet as WalletIcon } from "lucide-react";
+import { ArrowDownLeft, ArrowLeftRight, ArrowUpRight, Check, ChevronRight, CircleDollarSign, Landmark, Plus, Wallet as WalletIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ASSETS, ASSET_CODES, fmtUsd, type AssetCode } from "@/lib/assets";
 import { CRYPTO_ASSETS, CRYPTO_NETWORK_COUNT } from "@/lib/crypto-catalogue";
@@ -20,14 +20,39 @@ type CircleWalletView = {
   blockchain: string;
   address: string;
   state: string;
+  asset: "USDC";
   providerBalances: { asset: string; amount: string }[] | null;
   balanceError: string | null;
 };
 
+type WalletCreationView = {
+  network: string;
+  label: string;
+  blockchain: string;
+  status: "pending" | "succeeded" | "failed";
+  errorCode: string | null;
+  errorDetail: string | null;
+  requestedAt: string;
+  updatedAt: string;
+};
+
 type CircleData = {
-  circle: { environment: string; wallets: boolean; deposits: boolean; withdrawals: boolean; mint: boolean; cpn: boolean };
+  circle: {
+    environment: string;
+    wallets: boolean;
+    deposits: boolean;
+    withdrawals: boolean;
+    mint: boolean;
+    cpn: boolean;
+    walletCreation: boolean;
+    walletCreationReason: string | null;
+    readonlyVerified: boolean;
+  };
+  walletCreation: { available: boolean; reason: string | null; readonlyVerified: boolean };
+  assets: { code: string; name: string; decimals: number; enabled: boolean; ledgerCompatible: boolean; networks: string[] }[];
   routes: { id: string; label: string; blockchain: string; addressKind: "evm" | "sol"; asset: string }[];
   wallets: CircleWalletView[];
+  creationRequests: WalletCreationView[];
   deposits: {
     circleTransactionId: string;
     state: string;
@@ -35,6 +60,7 @@ type CircleData = {
     amount: string;
     txHash: string | null;
     createDate: string;
+    txStatus: string | null;
   }[];
   withdrawals: { id: string; network: string; amount: string; status: string; requestedAt: string }[];
 };
@@ -43,6 +69,9 @@ export default function WalletPage() {
   const { wallet, loading, error, reload } = useWallet();
   const [circle, setCircle] = useState<CircleData | null>(null);
   const [circleError, setCircleError] = useState<string | null>(null);
+  const [creating, setCreating] = useState<string | null>(null);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [copied, setCopied] = useState<string | null>(null);
 
   const loadCircle = useCallback(async () => {
     try {
@@ -82,6 +111,31 @@ export default function WalletPage() {
   const valueOf = (a: AssetCode) => (rates ? balances[a] * rates[a] : a === "USD" ? balances[a] : null);
 
   const walletFor = (networkId: string) => circle?.wallets.find((row) => row.network === networkId);
+  const creationFor = (networkId: string) => circle?.creationRequests.find((row) => row.network === networkId);
+
+  async function createWallet(networkId: string) {
+    setCreating(networkId);
+    setCreateError(null);
+    try {
+      await api("/api/circle/wallet", { method: "POST", body: { network: networkId } });
+      await loadCircle();
+      await reload();
+    } catch (e) {
+      setCreateError((e as Error).message);
+    } finally {
+      setCreating(null);
+    }
+  }
+
+  async function copyAddress(address: string) {
+    try {
+      await navigator.clipboard?.writeText(address);
+      setCopied(address);
+      window.setTimeout(() => setCopied(null), 1600);
+    } catch {
+      /* clipboard permission denied */
+    }
+  }
 
   return (
     <div>
@@ -203,65 +257,167 @@ export default function WalletPage() {
               </div>
             ) : !circle ? (
               <div className="border-t border-[var(--line)] p-5"><SkeletonRows rows={3} /></div>
-            ) : !circle.circle.wallets ? (
-              <div className="border-t border-[var(--line)] p-5">
-                <Note tone="neutral" title="Crypto wallets are not enabled">
-                  Crypto wallets are not enabled on this deployment. Your ledger balances are unaffected. No address is
-                  shown until the feature is enabled.
-                </Note>
-              </div>
             ) : (
-              <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
-                {circle.routes.map((route) => {
-                  const row = walletFor(route.id);
-                  return (
-                    <li key={route.id} className="px-5 py-4 sm:px-6">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-start gap-3">
-                          <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--line)] text-ink-2">
-                            <CircleDollarSign size={15} />
-                          </span>
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-baseline gap-2">
-                              <span className="text-[0.8125rem] font-semibold text-ink">USDC · {route.label}</span>
-                              {row ? <span className="tag border-positive/30 text-positive">{row.state}</span> : <span className="tag">Not created</span>}
+              <>
+                {!circle.walletCreation.available ? (
+                  <div className="border-t border-[var(--line)] p-5">
+                    <Note tone="neutral" title="Wallet creation is locked">
+                      {circle.walletCreation.reason ?? "Wallet creation is not available on this deployment."} Wallet
+                      mutations also require a passing read-only Circle sandbox verification. Your ledger balances are
+                      unaffected. Existing wallets and addresses remain visible when configured.
+                    </Note>
+                  </div>
+                ) : null}
+                {createError ? (
+                  <div className="border-t border-[var(--line)] p-5">
+                    <Note tone="negative" title="Wallet not created">{createError}</Note>
+                  </div>
+                ) : null}
+
+                <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
+                  {circle.routes.map((route) => {
+                    const row = walletFor(route.id);
+                    const creation = creationFor(route.id);
+                    const busy = creating === route.id;
+                    const canCreate = circle.walletCreation.available && !row && creation?.status !== "pending";
+                    return (
+                      <li key={route.id} className="px-5 py-4 sm:px-6">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-start gap-3">
+                            <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center border border-[var(--line)] text-ink-2">
+                              <CircleDollarSign size={15} />
+                            </span>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-baseline gap-2">
+                                <span className="text-[0.8125rem] font-semibold text-ink">USDC · {route.label}</span>
+                                <span className="font-mono text-[0.5rem] uppercase tracking-[0.08em] text-ink-faint">{route.blockchain}</span>
+                                {row ? (
+                                  <span className="tag border-positive/30 text-positive">{row.state}</span>
+                                ) : creation?.status === "pending" ? (
+                                  <span className="tag border-warning/30 text-warning">Creating</span>
+                                ) : creation?.status === "failed" ? (
+                                  <span className="tag border-negative/30 text-negative">Failed</span>
+                                ) : (
+                                  <span className="tag">Not created</span>
+                                )}
+                              </div>
+
+                              {row ? (
+                                <>
+                                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                                    <code className="break-all font-mono text-[0.6875rem] text-ink-2">{row.address}</code>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={() => copyAddress(row.address)}
+                                      aria-label={`Copy ${route.label} USDC address`}
+                                    >
+                                      {copied === row.address ? <><Check size={13} /> Copied</> : "Copy"}
+                                    </Button>
+                                  </div>
+                                  <div className="mt-1 text-[0.6875rem] text-ink-muted">
+                                    Send only USDC on {route.label} to this address.
+                                  </div>
+                                  {row.providerBalances ? (
+                                    <div className="mt-1.5 font-mono text-[0.6875rem] text-ink-muted">
+                                      Provider balance: {row.providerBalances.map((b) => `${b.amount} ${b.asset}`).join(" · ") || "0 USDC"}
+                                    </div>
+                                  ) : null}
+                                  {row.balanceError ? <div className="mt-1 text-[0.6875rem] text-negative">{row.balanceError}</div> : null}
+                                </>
+                              ) : (
+                                <div className="mt-1 text-[0.75rem] leading-relaxed text-ink-muted">
+                                  {creation?.status === "pending"
+                                    ? "Your wallet is being created. Refresh in a moment; no address is shown until the provider confirms it."
+                                    : creation?.status === "failed"
+                                      ? `Creation failed: ${creation.errorDetail ?? creation.errorCode ?? "provider rejected the request"}. No wallet or address was created.`
+                                      : "No wallet exists on this network yet."}
+                                </div>
+                              )}
                             </div>
+                          </div>
+                          <div className="flex flex-wrap gap-2">
                             {row ? (
-                              <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                                <code className="break-all font-mono text-[0.6875rem] text-ink-2">{row.address}</code>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  onClick={() => navigator.clipboard?.writeText(row.address)}
-                                  aria-label={`Copy ${route.label} address`}
-                                >
-                                  Copy
-                                </Button>
-                              </div>
+                              <>
+                                <Button asChild variant="ghost" size="sm"><Link href={`/app/receive?network=${encodeURIComponent(route.id)}`}>Receive</Link></Button>
+                                <Button asChild variant="ghost" size="sm"><Link href="/app/send/onchain">Withdraw</Link></Button>
+                              </>
                             ) : (
-                              <div className="mt-1 text-[0.75rem] text-ink-muted">Open Receive to generate this address.</div>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() => createWallet(route.id)}
+                                loading={busy}
+                                disabled={!canCreate || busy}
+                                title={canCreate ? undefined : circle.walletCreation.reason ?? "Wallet creation is not enabled"}
+                              >
+                                <Plus size={14} /> {creation?.status === "pending" ? "Creating…" : creation?.status === "failed" ? "Retry creation" : "Create wallet"}
+                              </Button>
                             )}
-                            {row?.providerBalances ? (
-                              <div className="mt-1.5 font-mono text-[0.6875rem] text-ink-muted">
-                                Provider balance: {row.providerBalances.map((b) => `${b.amount} ${b.asset}`).join(" · ") || "0 USDC"}
-                              </div>
-                            ) : null}
-                            {row?.balanceError ? <div className="mt-1 text-[0.6875rem] text-negative">{row.balanceError}</div> : null}
                           </div>
                         </div>
-                        <div className="flex gap-2">
-                          <Button asChild variant="ghost" size="sm"><Link href={`/app/receive?network=${encodeURIComponent(route.id)}`}>Receive</Link></Button>
-                          <Button asChild variant="ghost" size="sm"><Link href="/app/send/onchain">Withdraw</Link></Button>
-                        </div>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
             )}
             <p className="border-t border-[var(--line)] px-5 py-3 text-[0.6875rem] leading-relaxed text-ink-muted sm:px-6">
               Provider balances are shown separately. They are never added to a customer ledger balance.
             </p>
+          </section>
+
+          <section className="panel overflow-hidden">
+            <div className="p-5 sm:p-6">
+              <SectionHeader
+                title="Crypto activity"
+                description="Provider transaction status. A pending deposit does not increase your available balance."
+                action={<Link href="/app/activity" className="link-underline font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-ink-muted">All activity</Link>}
+              />
+            </div>
+            {!circle || (!circle.deposits.length && !circle.withdrawals.length) ? (
+              <div className="border-t border-[var(--line)] p-5">
+                <EmptyState
+                  compact
+                  icon={ArrowDownLeft}
+                  title="No crypto activity yet"
+                  description="Deposits and withdrawals appear here after the provider reports a transaction."
+                />
+              </div>
+            ) : (
+              <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
+                {circle.deposits.map((deposit) => (
+                  <li key={`deposit-${deposit.circleTransactionId}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
+                    <div className="min-w-0">
+                      <div className="text-[0.8125rem] font-semibold text-ink">Deposit · USDC · {deposit.network}</div>
+                      <div className="mt-0.5 font-mono text-[0.5625rem] uppercase tracking-[0.06em] text-ink-muted">
+                        {new Date(deposit.createDate).toLocaleDateString()} · {deposit.txHash ? `${deposit.txHash.slice(0, 10)}…` : "awaiting hash"}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="num text-[0.8125rem] font-semibold text-positive">+{deposit.amount} USDC</div>
+                      <div className="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-ink-muted">
+                        {deposit.state === "COMPLETE" ? "Credited" : deposit.state.toLowerCase()}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+                {circle.withdrawals.map((withdrawal) => (
+                  <li key={`withdrawal-${withdrawal.id}`} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 sm:px-6">
+                    <div className="min-w-0">
+                      <div className="text-[0.8125rem] font-semibold text-ink">Withdrawal · USDC · {withdrawal.network}</div>
+                      <div className="mt-0.5 font-mono text-[0.5625rem] uppercase tracking-[0.06em] text-ink-muted">
+                        {new Date(withdrawal.requestedAt).toLocaleDateString()} · {withdrawal.status.replaceAll("_", " ")}
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="num text-[0.8125rem] font-semibold text-ink">−{withdrawal.amount} USDC</div>
+                      <div className="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-ink-muted">{withdrawal.status.replaceAll("_", " ")}</div>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
           </section>
         </div>
 

@@ -215,11 +215,11 @@ try {
     stage("new account starts at zero", freshTotal === 0, `total ${freshTotal}`);
     stage("new account has no receiving accounts", (freshBody.accounts ?? []).length === 0);
 
-    const gated = await apiA.post("/api/circle/deposit-address", {
+    const gated = await apiA.post("/api/circle/wallet", {
       data: { network: "Base" },
       headers: { Origin: `http://127.0.0.1:${port}` },
     });
-    stage("Circle deposit address stays unavailable without credentials", gated.status() === 503, `HTTP ${gated.status()}`);
+    stage("Circle wallet creation stays unavailable without verification", gated.status() === 503, `HTTP ${gated.status()}`);
 
     const webhook = await anon.post("/api/webhooks/circle", { data: { version: 2 } });
     stage("unsigned webhook is not processed", [401, 503].includes(webhook.status()), `HTTP ${webhook.status()}`);

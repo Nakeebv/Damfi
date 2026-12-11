@@ -1,11 +1,12 @@
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { circleTransactions, circleWallets, transactions, withdrawalRequests } from "@/db/schema";
+import { getCircleCapabilities, } from "./capabilities";
 import { getCircleConfig } from "./config";
 import { circleNetworks, networkByBlockchain } from "./catalog";
-import { getWalletBalances, ensureCustomerWallet, listCustomerWallets, type CustomerWalletRecord } from "./wallets";
+import { getWalletBalances, listCustomerWallets, type CustomerWalletRecord } from "./wallets";
+import { listWalletCreationRequests, type WalletCreationView } from "./wallet-creation";
 import { publicWithdrawal } from "./withdrawals";
-import { ApiError } from "@/lib/http";
 
 /**
  * Customer-facing Circle projections. Ownership is always resolved from the
@@ -18,15 +19,9 @@ export type CustomerWalletView = {
   blockchain: string;
   address: string;
   state: string;
+  asset: "USDC";
   providerBalances: { asset: string; amount: string }[] | null;
   balanceError: string | null;
-};
-
-export type DepositAddressView = {
-  network: string;
-  label: string;
-  blockchain: string;
-  address: string;
 };
 
 export async function getCustomerWalletViews(userId: string): Promise<CustomerWalletView[]> {
@@ -53,6 +48,7 @@ export async function getCustomerWalletViews(userId: string): Promise<CustomerWa
         blockchain: wallet.blockchain,
         address: wallet.address,
         state: wallet.state,
+        asset: "USDC",
         providerBalances,
         balanceError,
       };
@@ -60,19 +56,13 @@ export async function getCustomerWalletViews(userId: string): Promise<CustomerWa
   );
 }
 
-export async function getDepositAddress(userId: string, networkId: string): Promise<DepositAddressView> {
-  const config = getCircleConfig();
-  if (!config.wallets.enabled) {
-    throw new ApiError(503, "Crypto receiving isn't available on this account.", "provider_unavailable");
-  }
-  const wallet = await ensureCustomerWallet(userId, networkId);
-  const network = networkByBlockchain(wallet.blockchain, config.environment);
-  if (!network) throw new ApiError(400, "Choose a supported network");
+/** Customer-safe creation gate for the dashboard. */
+export function walletCreationGate() {
+  const capabilities = getCircleCapabilities();
   return {
-    network: network.id,
-    label: network.label,
-    blockchain: wallet.blockchain,
-    address: wallet.address,
+    available: capabilities.walletMutations.available,
+    reason: capabilities.walletMutations.reason,
+    readonlyVerified: getCircleConfig().wallets.readonlyVerificationPassed,
   };
 }
 
@@ -112,6 +102,10 @@ export async function listCustomerDeposits(userId: string, limit = 50) {
       return networkByBlockchain(row.blockchain, config.environment)?.id ?? row.blockchain;
     })(),
   }));
+}
+
+export async function listCustomerCreationRequests(userId: string): Promise<WalletCreationView[]> {
+  return listWalletCreationRequests(userId);
 }
 
 export async function listCustomerWithdrawals(userId: string, limit = 50) {

@@ -47,6 +47,8 @@ export type CircleWalletsConfig = {
   accountApproved: boolean;
   /** Operator acknowledgement that a Gas Station policy exists for each EVM chain. */
   gasStationEnabled: boolean;
+  /** Set only after the guarded read-only sandbox verification succeeds. */
+  readonlyVerificationPassed: boolean;
   apiKey: string | null;
   entitySecret: string | null;
   walletSetId: string | null;
@@ -200,6 +202,7 @@ function readConfig(): CircleConfig {
   const mintEnabled = bool(process.env.CIRCLE_MINT_ENABLED);
   const activationEnabled = bool(process.env.CIRCLE_ACTIVATION_ENABLED);
   const externalProbesEnabled = bool(process.env.CIRCLE_EXTERNAL_PROBES_ENABLED);
+  const readonlyVerificationPassed = bool(process.env.CIRCLE_READONLY_VERIFICATION_PASSED);
 
   const hasConfiguration = Boolean(
     rawApiKey ||
@@ -212,6 +215,7 @@ function readConfig(): CircleConfig {
       externalProbesEnabled ||
       bool(process.env.CIRCLE_GAS_STATION_ENABLED) ||
       bool(process.env.CIRCLE_WALLETS_ACCOUNT_APPROVED) ||
+      readonlyVerificationPassed ||
       bool(process.env.CIRCLE_MINT_ACCOUNT_APPROVED) ||
       bool(process.env.CIRCLE_CPN_ACCOUNT_APPROVED) ||
       Boolean(clean(process.env.CIRCLE_WEBHOOK_ENDPOINT)) ||
@@ -258,6 +262,9 @@ function readConfig(): CircleConfig {
   if (externalProbesEnabled && !activationEnabled) {
     throw new Error("CIRCLE_EXTERNAL_PROBES_ENABLED=true requires CIRCLE_ACTIVATION_ENABLED=true");
   }
+  if (readonlyVerificationPassed && (!rawApiKey || !rawEntitySecret)) {
+    throw new Error("CIRCLE_READONLY_VERIFICATION_PASSED requires CIRCLE_API_KEY and CIRCLE_ENTITY_SECRET");
+  }
 
   const rotatedAtRaw = clean(process.env.CIRCLE_CREDENTIALS_ROTATED_AT);
   if (rotatedAtRaw && Number.isNaN(Date.parse(rotatedAtRaw))) {
@@ -284,6 +291,7 @@ function readConfig(): CircleConfig {
       withdrawalsEnabled: walletsEnabled && process.env.CIRCLE_WITHDRAWALS_ENABLED?.trim().toLowerCase() !== "false",
       accountApproved: walletsAccountApproved,
       gasStationEnabled,
+      readonlyVerificationPassed,
       apiKey: rawApiKey,
       entitySecret: rawEntitySecret,
       walletSetId: rawWalletSetId,
@@ -347,9 +355,18 @@ export function isCircleWalletsEnabled(): boolean {
   );
 }
 
+/**
+ * Provider-mutating wallet operations (wallet creation, withdrawal submission,
+ * treasury creation) additionally require a successful read-only verification.
+ */
+export function isCircleWalletMutationsEnabled(): boolean {
+  const config = getCircleConfig();
+  return isCircleWalletsEnabled() && config.wallets.readonlyVerificationPassed;
+}
+
 export function isCircleWithdrawalsEnabled(): boolean {
   const config = getCircleConfig();
-  return isCircleWalletsEnabled() && config.wallets.withdrawalsEnabled;
+  return isCircleWalletMutationsEnabled() && config.wallets.withdrawalsEnabled;
 }
 
 export function isCircleMintConfigured(): boolean {
@@ -381,6 +398,7 @@ export function publicCircleConfig() {
       withdrawalsEnabled: config.wallets.withdrawalsEnabled,
       accountApproved: config.wallets.accountApproved,
       gasStationEnabled: config.wallets.gasStationEnabled,
+      readonlyVerificationPassed: config.wallets.readonlyVerificationPassed,
       apiKeyConfigured: Boolean(config.wallets.apiKey),
       entitySecretConfigured: Boolean(config.wallets.entitySecret),
       configured: Boolean(config.wallets.apiKey && config.wallets.entitySecret),
