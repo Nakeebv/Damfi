@@ -6,6 +6,7 @@ import { Logo } from "@/components/brand/logo";
 const NAV = [
   ["/admin", "Overview"],
   ["/admin/circle", "Circle operations"],
+  ["/admin/noah", "Noah fiat"],
   ["/admin/circle/configuration", "Configuration"],
   ["/admin/circle/capabilities", "Capabilities"],
   ["/admin/circle/security", "Security"],

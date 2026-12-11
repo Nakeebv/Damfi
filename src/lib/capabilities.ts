@@ -1,4 +1,5 @@
 import { getCircleCapabilities } from "./circle/capabilities";
+import { getNoahConfig } from "./noah/config";
 
 /**
  * Capability matrix — the only place that decides whether a money feature can
@@ -30,13 +31,15 @@ export const UNAVAILABLE_MESSAGE =
 
 export function getCapabilities(): Capabilities {
   const circle = getCircleCapabilities();
+  const noahConfig = getNoahConfig();
+  const noah = noahConfig.configured;
   return {
-    receiving: false,
-    payouts: false,
+    receiving: noah && noahConfig.settlementAddressUsable,
+    payouts: noah,
     cryptoWithdrawals: circle.withdrawals.available,
     cryptoDeposits: circle.deposits.available,
     circleWallets: circle.wallets.available,
-    kyc: false,
+    kyc: noah,
     conversion: false,
     bills: false,
   };

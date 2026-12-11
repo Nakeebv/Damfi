@@ -139,12 +139,13 @@ would add an unused, risk-bearing contract-call surface. The capability is repor
 
 ## G. Account-specific limitations (this checkout)
 
-1. No `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET` or Mint key is configured. Every Circle feature is disabled and every route
-   returns an honest unavailable response.
+1. Recovered Circle testnet credentials are present only in the gitignored local environment. The API key is **unrotated**,
+   read-only verification has not passed, and every Circle mutation remains disabled.
 2. No Circle account approval evidence exists for Damcospace. Wallet availability, Gas Station, Mint and CPN eligibility are
    **unverified**.
-3. Wallet set creation, wallet creation, address retrieval, balances, transaction submission and webhook delivery have only
-   been exercised against a mocked transport, never against Circle.
-4. KYC is operational only. DamFi has no hosted customer verification provider after the provider migration.
-5. Customer fiat receiving accounts are unavailable. Circle does not provide per-customer USD account numbers through
-   Wallets, and Mint's virtual account belongs to the business bank account.
+3. Wallet set creation, wallet creation, address retrieval, balances, transaction submission and webhook delivery have not
+   been exercised against Circle. The dashboard and state machine are implemented but gated.
+4. KYC is provided by **Noah hosted onboarding** where the deployment origin is HTTPS and Noah supports it. Provider status
+   is authoritative; no online shortcut is offered.
+5. Customer fiat receiving accounts are provided by **Noah**, subject to country/channel policy and provider approval. Circle
+   Wallets does not provide them, and Mint's account is business-level only.

@@ -71,9 +71,9 @@ export async function requireUser(): Promise<SessionUser> {
 }
 
 /**
- * Money-moving flows require a verified customer. After the provider migration
- * DamFi has no hosted KYC provider, so verification is performed operationally;
- * the check itself still fails closed.
+ * Money-moving flows require a verified customer. Noah hosted onboarding is the
+ * configured fiat KYC path; the check still fails closed and provider approval
+ * remains authoritative.
  */
 export function requireKyc(user: SessionUser) {
   if (user.kycStatus !== "verified") {

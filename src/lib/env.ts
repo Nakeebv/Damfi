@@ -1,8 +1,9 @@
 /**
  * Server-side runtime environment contract.
  *
- * Circle configuration is validated separately in src/lib/circle/config.ts.
- * This module only covers the database, app origin and access allowlists.
+ * Circle configuration is validated separately in src/lib/circle/config.ts and
+ * Noah fiat configuration in src/lib/noah/config.ts. This module covers the
+ * database, app origin and access allowlists.
  */
 
 export type RuntimeConfig = {

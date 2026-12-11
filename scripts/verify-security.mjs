@@ -28,6 +28,8 @@ try {
   check("unauthenticated wallet is rejected", unauth.status() === 401, String(unauth.status()));
   const unauthTx = await api.get("/api/transactions");
   check("unauthenticated transactions are rejected", unauthTx.status() === 401, String(unauthTx.status()));
+  const unauthFiat = await api.get("/api/receive/accounts");
+  check("unauthenticated fiat accounts are rejected", unauthFiat.status() === 401, String(unauthFiat.status()));
   const unauthAdmin = await api.get("/admin");
   check("unauthenticated admin is not exposed", unauthAdmin.status() === 404, String(unauthAdmin.status()));
   const health = await api.get("/api/health");
@@ -69,6 +71,14 @@ try {
     headers: { "x-circle-signature": "not-a-signature", "x-circle-key-id": "879dc113-5ca4-4ff7-a6b7-54652083fcf8" },
   });
   check("invalid webhook signature is rejected", [401, 503].includes(invalid.status()), String(invalid.status()));
+
+  const noahUnsigned = await api.post("/api/webhooks/noah", { data: { EventType: "FiatDeposit", Data: {} } });
+  check("unsigned Noah webhook is rejected", noahUnsigned.status() === 401, String(noahUnsigned.status()));
+  const noahInvalid = await api.post("/api/webhooks/noah", {
+    data: { EventType: "FiatDeposit", Data: {} },
+    headers: { "webhook-signature": "not-a-signature" },
+  });
+  check("invalid Noah webhook signature is rejected", noahInvalid.status() === 401, String(noahInvalid.status()));
 
   const loginHeaders = await api.get("/login");
   const h = loginHeaders.headers();

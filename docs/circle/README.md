@@ -10,6 +10,7 @@ is authorized by this documentation.
 | [pre-api-readiness-report.md](./pre-api-readiness-report.md) | Acceptance evidence for this milestone |
 | [official-product-capability-matrix.md](./official-product-capability-matrix.md) | Authoritative capability status, eligibility, credentials and evidence |
 | [architecture.md](./architecture.md) | Module boundary, wallet/treasury models, provider/ledger separation, flows |
+| [provider-ownership.md](./provider-ownership.md) | Noah fiat / Circle crypto / DamFi ledger ownership and restored routes |
 | [configuration-reference.md](./configuration-reference.md) | Every environment variable and dependency actually used |
 | [credential-inventory.md](./credential-inventory.md) | Recovered credentials, locations, formats and remaining gaps (no values) |
 | [configuration-reconciliation.md](./configuration-reconciliation.md) | Old project → current variable mapping, host correction and SDK decision |

@@ -30,6 +30,8 @@ export type VirtualAccount = {
   holderName: string | null;
   bankAddress: string | null;
   related: { rail?: string; accountNumber?: string; bankCode?: string }[];
+  provider?: "noah" | string;
+  status?: string;
 };
 
 export type WalletData = {

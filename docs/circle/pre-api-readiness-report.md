@@ -139,7 +139,7 @@ No capability is marked verified or operationally ready. External verification i
 - CPN client, quotes, payments, beneficiaries, RFIs and webhooks: **not implemented**.
 - CCTP burn/mint: **not implemented**; not a DamFi product.
 - Customer conversion: **unavailable**; Mint FX is business-only.
-- Customer fiat virtual accounts: **unavailable**; Mint does not provide per-customer accounts.
+- Customer fiat virtual accounts: **Noah-provided**; Circle Mint does not provide per-customer accounts.
 - Signing APIs: **not applicable** to developer-controlled flow.
 - Gas Station policy management: **Console only**; no API integration.
 - Mint automated minting/redemption UI: service helper only; approval-dependent.
@@ -199,8 +199,8 @@ The old `verify-integrity` deleted all transactions/balances for shared test use
 | `npm run typecheck` | Pass |
 | `npm run lint` | Pass |
 | `npm run build` | Pass |
-| `npm run test:unit` | 56/56 pass (11 files) |
-| `npm run test:integration` (isolated DB) | 9/9 pass |
+| `npm run test:unit` | 66/66 pass (14 files) |
+| `npm run test:integration` (isolated DB) | 12/12 pass (serialized on the shared disposable DB) |
 | `npm run verify:env` | 22/22 pass |
 | `npm run verify:readiness` | 18/18 pass |
 | `npm run verify:integrity:guard` | 4/4 pass |
@@ -208,8 +208,8 @@ The old `verify-integrity` deleted all transactions/balances for shared test use
 | `npm run verify:ledger` | 8/8 pass; 6 journals, 12 entries, 0 unbalanced |
 | `npm run verify:lifecycle` | 8/8 pass |
 | `npm run verify:precision` | 4/4 pass |
-| `npm run verify:security` | 14/14 pass |
-| Playwright E2E (desktop + mobile, a11y, responsive, wallet/admin dashboards) | 131/131 pass |
+| `npm run verify:security` | 17/17 pass |
+| Playwright E2E (desktop + mobile, a11y, responsive, Noah/Circle/admin dashboards) | 137/137 pass |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 
 All Circle transport in tests is injected. No test contacts Circle. The readiness test substitutes a throwing `fetch` and

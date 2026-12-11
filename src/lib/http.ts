@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { CircleError } from "./circle/errors";
+import { NoahError } from "./noah";
 
 export class ApiError extends Error {
   status: number;
@@ -19,6 +20,28 @@ export function route<A extends unknown[]>(fn: (...args: A) => Promise<Response>
     } catch (e) {
       if (e instanceof ApiError) {
         return NextResponse.json({ error: e.message, ...(e.code ? { code: e.code } : {}) }, { status: e.status });
+      }
+      if (e instanceof NoahError) {
+        console.error("[noah]", e.status, e.correlationId ?? "no-correlation");
+        if (e.status === 429) {
+          return NextResponse.json({ error: "Too many requests. Try again shortly.", code: "rate_limited" }, { status: 429 });
+        }
+        if (e.status === 400 || e.status === 404 || e.status === 422) {
+          return NextResponse.json(
+            { error: "The fiat provider could not accept that request. No money has moved.", code: "provider_rejected" },
+            { status: 422 },
+          );
+        }
+        if (e.status === 401 || e.status === 403) {
+          return NextResponse.json(
+            { error: "Fiat services are unavailable on this account. Contact support if it continues.", code: "provider_unavailable" },
+            { status: 503 },
+          );
+        }
+        return NextResponse.json(
+          { error: "The fiat provider is temporarily unavailable. No money has moved.", code: "provider_unavailable" },
+          { status: 503 },
+        );
       }
       if (e instanceof CircleError) {
         // Provider payloads are internal. Log the failure for operations, but

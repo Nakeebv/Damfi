@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, ArrowUpRight, ChevronLeft, Info } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { countryName, isoCode } from "@/lib/geo";
+import { SchemaForm, missingRequired } from "@/components/schema-form";
 import { ASSETS, SPENDABLE, fmtAmount, fmtUsd, type AssetCode } from "@/lib/assets";
 import { PageHeader } from "@/components/page-header";
 import { AmountInput } from "@/components/amount-input";
@@ -40,8 +42,9 @@ export function InternalSend() {
           <Button asChild variant="outline" size="sm"><Link href="/app/swap">Conversions</Link></Button>
         </div>
         <p className="mt-3 max-w-[42rem] text-[0.75rem] leading-relaxed text-ink-muted">
-          Internal DamFi transfers settle immediately in the ledger and never call a provider. USDC withdrawals use Circle and
-          require review; bank payouts are unavailable while Circle Payments Network access is not enabled.
+          Internal DamFi transfers settle immediately in the ledger and never call a provider. USDC withdrawals use Circle;
+          fiat payouts use Noah channel discovery and provider preparation where eligible. Neither is a guaranteed instant
+          settlement.
         </p>
       </section>
     </div>
@@ -54,21 +57,290 @@ export function BankSendPage() {
       <PageHeader
         eyebrow="Bank payout"
         title="Send to a bank or mobile wallet"
-        description="External fiat payouts require Circle Payments Network access. DamFi is not onboarded, so this route is unavailable."
+        description="External payouts use Noah channel discovery and provider preparation. These are not internal DamFi transfers."
         actions={<Button asChild variant="outline"><Link href="/app/send">Back to Send</Link></Button>}
       />
+      <BankSend />
+    </div>
+  );
+}
+
+type Channel = {
+  id: string;
+  method: string;
+  currency: string;
+  country: string;
+  rate: number;
+  feePct: number;
+  feeFixed: number;
+  min: number;
+  max: number | null;
+};
+type Prep = {
+  formSessionId: string | null;
+  totalFee: number;
+  cryptoEstimate: number;
+  cryptoAuthorized: number;
+  rate: number | null;
+  quote?: { id: string; expiresAt: string } | null;
+};
+
+const METHOD: Record<string, string> = {
+  BankLocal: "Local bank transfer",
+  BankAch: "ACH transfer",
+  BankFedwire: "Wire transfer",
+  BankSepa: "SEPA transfer",
+  BankSortCode: "UK Faster Payments",
+  BankSwift: "SWIFT",
+  IdentifierMobileMoney: "Mobile money",
+  IdentifierPix: "PIX",
+  IdentifierAlias: "Alias / handle",
+  TokenizedCard: "Card payout",
+};
+
+function BankSend() {
+  const { wallet } = useWallet();
+  if (!wallet) return <div className="skeleton h-80" />;
+
+  if (!wallet.capabilities.payouts) {
+    return (
       <UnavailableState
         title="Bank and mobile-money payouts aren't available on this account"
-        reason="Circle Payments Network requires an approved originating or beneficiary financial-institution relationship. DamFi has not been onboarded to CPN, and no other payout provider is integrated."
+        reason="Contact support if you believe this is a mistake. We'll help you with the next step."
         requirement={
           <a href={`mailto:${BRAND.supportEmail}`} className="link-underline font-medium text-[var(--bank-cta-text)]">
             Contact support
           </a>
         }
       />
+    );
+  }
+  return <BankSendForm />;
+}
+
+function BankSendForm() {
+  const { wallet } = useWallet();
+  const [countries, setCountries] = useState<Record<string, string[]> | null>(null);
+  const [country, setCountry] = useState("");
+  const [currency, setCurrency] = useState("");
+  const [amount, setAmount] = useState("");
+  const [source, setSource] = useState<AssetCode>("USD");
+  const [channelState, setChannelState] = useState<{ key: string; items: Channel[] } | null>(null);
+  const [selectedChannel, setSelectedChannel] = useState("");
+  const [schemaState, setSchemaState] = useState<{ channelId: string; schema: Record<string, unknown> | null } | null>(null);
+  const [formState, setFormState] = useState<{ channelId: string; value: Record<string, unknown> }>({
+    channelId: "",
+    value: {},
+  });
+  const [prep, setPrep] = useState<Prep | null>(null);
+  const [step, setStep] = useState<"edit" | "review" | "done">("edit");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    api<{ countries: Record<string, string[]> }>("/api/payouts/countries")
+      .then((r) => {
+        setCountries(r.countries);
+        const keys = Object.keys(r.countries);
+        const home = wallet?.user.country;
+        const first = home && keys.includes(home) ? home : keys.sort((a, b) => countryName(a).localeCompare(countryName(b)))[0];
+        if (first) {
+          setCountry(first);
+          const options = r.countries[first] ?? [];
+          setCurrency(first === "NG" && options.includes("NGN") ? "NGN" : (options[0] ?? ""));
+        }
+      })
+      .catch((e) => setError((e as Error).message));
+  }, [wallet?.user.country]);
+
+  const channelKey = `${country}|${currency}`;
+  const channels = channelState?.key === channelKey ? channelState.items : [];
+  const channelId = channels.some((c) => c.id === selectedChannel) ? selectedChannel : (channels[0]?.id ?? "");
+  const schema = schemaState?.channelId === channelId ? schemaState.schema : null;
+  const form = formState.channelId === channelId ? formState.value : {};
+
+  useEffect(() => {
+    if (!country || !currency) return;
+    let cancelled = false;
+    api<{ items: Channel[] }>(`/api/payouts/channels?country=${country}&currency=${currency}`)
+      .then((r) => {
+        if (!cancelled) setChannelState({ key: `${country}|${currency}`, items: r.items });
+      })
+      .catch((e) => !cancelled && setError((e as Error).message));
+    return () => {
+      cancelled = true;
+    };
+  }, [country, currency]);
+
+  useEffect(() => {
+    if (!channelId) return;
+    let cancelled = false;
+    api<{ schema: Record<string, unknown> | null }>(`/api/payouts/form?channelId=${encodeURIComponent(channelId)}`)
+      .then((r) => {
+        if (!cancelled) setSchemaState({ channelId, schema: r.schema });
+      })
+      .catch((e) => !cancelled && setError((e as Error).message));
+    return () => {
+      cancelled = true;
+    };
+  }, [channelId]);
+
+  const ch = channels.find((c) => c.id === channelId);
+  const local = Number(amount) || 0;
+  const step1 = useMemo(() => {
+    if (!ch || !ch.rate || !local) return null;
+    const fee = ch.feeFixed + (local * ch.feePct) / 100;
+    return { usd: (local + fee) / ch.rate, fee };
+  }, [ch, local]);
+
+  async function review(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    const missing = missingRequired(schema, form);
+    if (missing.length) return setError(`Please complete: ${missing.join(", ")}`);
+    setBusy(true);
+    try {
+      setPrep(await api<Prep>("/api/payouts/prepare", { body: { country, currency, fiatAmount: local, channelId, form } }));
+      setStep("review");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm() {
+    if (!prep) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/api/payouts", {
+        body: { country, currency, fiatAmount: local, channelId, form, formSessionId: prep.formSessionId, cryptoAuthorized: prep.cryptoAuthorized, sourceAsset: source },
+      });
+      setStep("done");
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (step === "done") {
+    return (
+      <SuccessCard title="Payout submitted" actions={<Button asChild><Link href="/app/activity">View activity</Link></Button>} note={<Note tone="warning" title="Processing">The payout stays pending until it settles. Track its status in Activity.</Note>}>
+        {local.toLocaleString()} {currency} is on its way to {countryName(country)}. Delivery can take minutes to one business day depending on the rail.
+      </SuccessCard>
+    );
+  }
+
+  if (!countries && !error) return <div className="skeleton h-96" />;
+
+  if (step === "review" && prep) {
+    return (
+      <div className="panel p-6 sm:p-8">
+        <div className="eyebrow">Recipient gets</div>
+        <div className="amount-xl mt-2">{local.toLocaleString()} <span className="font-mono text-[1rem] text-ink-muted">{currency}</span></div>
+        <div className="mt-1 text-[0.875rem] text-ink-muted">{countryName(country)} · {METHOD[ch?.method ?? ""] ?? ch?.method}</div>
+
+        <Summary
+          className="mt-6"
+          rows={[
+            { label: "Fee", value: `${prep.totalFee.toLocaleString(undefined, { maximumFractionDigits: 2 })} ${currency}` },
+            { label: "Exchange rate", value: prep.rate ? `1 USD = ${prep.rate.toLocaleString(undefined, { maximumFractionDigits: 4 })} ${currency}` : "Quote" },
+            { label: "You pay", value: `≈ ${fmtAmount(prep.cryptoEstimate, source)}`, strong: true, hint: "Debited from your ledger when confirmed" },
+            ...(prep.quote ? [{ label: "Quote expires", value: new Date(prep.quote.expiresAt).toLocaleString() }] : []),
+          ]}
+        />
+        {error ? <div className="mt-4"><Note tone="negative" title="Payout not sent">{error}</Note></div> : null}
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+          <Button variant="outline" onClick={() => setStep("edit")} className="sm:flex-1">Back</Button>
+          <Button onClick={confirm} loading={busy} className="sm:flex-[2]">Confirm and send</Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+      <form onSubmit={review} className="panel space-y-5 p-6 sm:p-7">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Destination" htmlFor="country">
+            <select id="country" className="h-11 w-full rounded-[var(--r-sm)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[0.875rem] text-ink outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20" value={country} onChange={(e) => { setCountry(e.target.value); setCurrency(countries?.[e.target.value]?.[0] ?? ""); }}>
+              {Object.keys(countries ?? {}).sort((a, b) => countryName(a).localeCompare(countryName(b))).map((c) => (
+                <option key={c} value={c}>{isoCode(c)} · {countryName(c)}</option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Currency" htmlFor="currency">
+            <select id="currency" className="h-11 w-full rounded-[var(--r-sm)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[0.875rem] text-ink outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+              {(countries?.[country] ?? []).map((c) => <option key={c}>{c}</option>)}
+            </select>
+          </Field>
+        </div>
+
+        {channels.length > 1 ? (
+          <Field label="Payout channel" htmlFor="channel">
+            <select id="channel" className="h-11 w-full rounded-[var(--r-sm)] border border-[var(--line-strong)] bg-[var(--surface)] px-3 text-[0.875rem] text-ink outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20" value={channelId} onChange={(e) => setSelectedChannel(e.target.value)}>
+              {channels.map((c) => <option key={c.id} value={c.id}>{METHOD[c.method] ?? c.method}</option>)}
+            </select>
+          </Field>
+        ) : ch ? (
+          <div className="flex items-center justify-between border border-[var(--line)] bg-[var(--surface-2)] px-3 py-2.5 text-[0.75rem]">
+            <span className="text-ink-muted">Payout channel</span>
+            <span className="font-mono text-[0.625rem] uppercase tracking-[0.08em] text-ink-2">{METHOD[ch.method] ?? ch.method}</span>
+          </div>
+        ) : null}
+
+        <Field label="Pay from" htmlFor="source">
+          <AssetSelect id="source" value={source} onChange={setSource} assets={SPENDABLE} balances={wallet?.balances} />
+        </Field>
+
+        <AmountInput
+          label={`Recipient gets (${currency || "—"})`}
+          asset={source}
+          value={amount}
+          onChange={setAmount}
+          available={wallet?.balances[source]}
+          onMax={() => setAmount(String(wallet?.balances[source] ?? 0))}
+          hint={ch ? `Minimum ${ch.min.toLocaleString()} ${currency}` : undefined}
+        />
+
+        {step1 ? (
+          <div className="flex items-center justify-between border-y border-line py-3 text-[0.8125rem]">
+            <span className="text-ink-muted">Estimated cost</span>
+            <span className="num font-medium">≈ {fmtUsd(step1.usd)}</span>
+          </div>
+        ) : null}
+
+        {schema ? (
+          <div className="space-y-4 border-t border-line pt-5">
+            <div className="eyebrow">Recipient details</div>
+            <SchemaForm schema={schema} value={form} onChange={(value) => setFormState({ channelId, value })} />
+          </div>
+        ) : channelId ? (
+          <div className="skeleton h-24" />
+        ) : (
+          <Note tone="neutral">{channels.length === 0 && country ? "No payout channel is available for this destination right now." : "Choose a destination to load its recipient form."}</Note>
+        )}
+
+        {error ? <Note tone="negative" title="Check the details">{error}</Note> : null}
+        <Button type="submit" className="w-full" loading={busy} disabled={!channelId || !local || !schema}>
+          Review payout
+        </Button>
+      </form>
+
+      <div className="flex flex-col gap-5">
+        <Note tone="neutral" title="Provider quote">
+          Review requests a quote from the provider. If Noah returns an expiry, the amount and provider fee are locked only until that expiry; otherwise no quote validity is displayed.
+        </Note>
+        <Note tone="warning" title="Delivery is not instant everywhere">
+          Local rails settle at different speeds. DamFi shows <em>pending</em> until the payout settles.
+        </Note>
+      </div>
     </div>
   );
 }
+
 
 export function OnchainSendPage() {
   return (

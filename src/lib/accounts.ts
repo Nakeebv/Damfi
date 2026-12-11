@@ -20,5 +20,7 @@ export function publicAccount(a: VirtualAccountRow) {
     holderName: a.holderName,
     bankAddress: a.bankAddress,
     related: a.related,
+    provider: a.provider,
+    status: a.status,
   };
 }

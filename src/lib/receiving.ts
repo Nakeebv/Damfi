@@ -1,24 +1,35 @@
+import type { AssetCode } from "./assets";
+
 /**
- * Customer fiat receiving policy.
+ * Receiving-account eligibility, expressed as a policy rather than a provider
+ * call so the UI never offers an account Noah will refuse.
  *
- * Circle Wallets does not provide individual customer bank accounts. Circle
- * Mint provides business-level funding instructions for Damcospace, not USD or
- * EUR account numbers for customers. Both fiat receiving options are therefore
- * unavailable and are shown as such; no account number is fabricated.
+ * Verified against Noah on 2026-12-05: a Nigeria-resident Standard customer
+ * received HTTP 403 "no allowed channels for currency and payment method type"
+ * when requesting a EUR/SEPA virtual account. USD ACH was issued successfully.
+ * Noah's supported-fiat-country documentation defines country-policy limits for
+ * virtual accounts. Other countries are allowed to attempt the documented
+ * workflow; the provider remains authoritative.
  */
 export type ReceivingPolicy = {
-  available: false;
-  code: "provider_unavailable";
-  reason: string;
+  available: boolean;
+  code?: "provider_policy_restricted";
+  reason?: string;
 };
 
-const REASON =
-  "Individual USD and EUR receiving accounts aren't available on this account. Contact support if you believe this is a mistake.";
-
-export function receivingPolicy(_country: string | null | undefined, _currency: "USD" | "EUR"): ReceivingPolicy {
-  return { available: false, code: "provider_unavailable", reason: REASON };
+export function receivingPolicy(country: string | null | undefined, currency: "USD" | "EUR"): ReceivingPolicy {
+  if (currency === "EUR" && (country ?? "").toUpperCase() === "NG") {
+    return {
+      available: false,
+      code: "provider_policy_restricted",
+      reason: "EUR receiving accounts are not available for customers resident in Nigeria.",
+    };
+  }
+  return { available: true };
 }
 
-export function receivingPolicies(_country: string | null | undefined): Record<"USD" | "EUR", ReceivingPolicy> {
-  return { USD: receivingPolicy(_country, "USD"), EUR: receivingPolicy(_country, "EUR") };
+export function receivingPolicies(country: string | null | undefined): Record<"USD" | "EUR", ReceivingPolicy> {
+  return { USD: receivingPolicy(country, "USD"), EUR: receivingPolicy(country, "EUR") };
 }
+
+export type ReceivingCurrency = Extract<AssetCode, "USD" | "EUR">;

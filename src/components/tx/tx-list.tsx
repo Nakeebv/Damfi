@@ -12,7 +12,7 @@ import {
   Mail,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { fmtAmount, type AssetCode } from "@/lib/assets";
+import { ASSETS, fmtAmount, type AssetCode } from "@/lib/assets";
 import { fmtDateTime, dayLabel, relativeTime, titleCase } from "@/lib/format";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
@@ -44,6 +44,7 @@ export function TxRowItem({ t, onOpen }: { t: TxRow; onOpen: () => void }) {
   const Icon = ICONS[t.kind] ?? ArrowUpRight;
   const n = Number(t.amount);
   const incoming = n > 0;
+  const category = ASSETS[t.asset as AssetCode]?.kind === "fiat" ? "Fiat" : "Crypto";
   return (
     <button
       onClick={onOpen}
@@ -62,6 +63,9 @@ export function TxRowItem({ t, onOpen }: { t: TxRow; onOpen: () => void }) {
       <span className="min-w-0">
         <span className="flex items-center gap-2">
           <span className="truncate text-[0.8125rem] font-semibold text-ink">{t.title}</span>
+          <span className="shrink-0 border border-[var(--line)] px-1.5 py-0.5 font-mono text-[0.5rem] uppercase tracking-[0.08em] text-ink-muted">
+            {category}
+          </span>
           {t.meta?.source === "INTERNAL_SANDBOX_TEST_FUNDING" ? (
             <span className="shrink-0 border border-[var(--line)] px-1.5 py-0.5 font-mono text-[0.5rem] uppercase tracking-[0.08em] text-ink-muted">
               Sandbox test
@@ -175,6 +179,7 @@ function TxDetail({ t }: { t: TxRow }) {
 
   const n = Number(t.amount);
   const incoming = n > 0;
+  const category = ASSETS[t.asset as AssetCode]?.kind === "fiat" ? "Fiat" : "Crypto";
 
   async function copyId() {
     try {

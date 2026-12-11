@@ -125,14 +125,22 @@ export const virtualAccounts = pgTable(
     paymentMethodId: text("payment_method_id"),
     // LEGACY (audit only): Noah virtual account id. No active code writes this.
     noahVirtualAccountId: text("noah_virtual_account_id"),
-    // Provider that issued this account. Historical rows are "noah"; no new
-    // customer bank accounts can be issued through Circle Wallets.
+    // Provider that issued this account. Noah is the fiat provider; Circle
+    // Wallets never issues customer bank accounts.
     provider: text("provider").notNull().default("noah"),
+    // active | restricted | closed. Provider policy remains authoritative.
+    status: text("status").notNull().default("active"),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
     related: jsonb("related").$type<Record<string, unknown>[]>().notNull().default([]),
     demo: text("demo").notNull().default("false"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("virtual_accounts_user_idx").on(t.userId)],
+  (t) => [
+    index("virtual_accounts_user_idx").on(t.userId),
+    uniqueIndex("virtual_accounts_user_currency_active_key")
+      .on(t.userId, t.currency)
+      .where(sql`${t.demo} = 'false'`),
+  ],
 );
 
 export const webhookEvents = pgTable("webhook_events", {

@@ -426,7 +426,7 @@ export default function WalletPage() {
             <div className="p-5 pb-3 sm:p-6 sm:pb-3">
               <SectionHeader
                 title="DamFi receiving"
-                description="Bank details are not available."
+                description="Noah fiat accounts and your DamFi tag."
                 action={<Link href="/app/receive" className="flex items-center gap-1 font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-ink-muted transition-colors hover:text-ink">Manage <ChevronRight size={12} /></Link>}
               />
             </div>
@@ -443,12 +443,12 @@ export default function WalletPage() {
                         <div>
                           <div className="text-[0.875rem] font-semibold text-ink">{currency} account</div>
                           <div className="font-mono text-[0.5rem] uppercase tracking-[0.08em] text-ink-faint">
-                            {acct ? "Legacy account reference" : "Not available"}
+                            {acct ? "Noah fiat account" : "Not created"}
                           </div>
                         </div>
                       </div>
                       <span className={cn("tag", acct ? "border-warning/30 text-warning" : "border-[var(--line)] text-ink-muted")}>
-                        {acct ? "Legacy" : restricted ? "Unavailable" : "Unavailable"}
+                        {acct ? "Active" : restricted ? "Restricted" : "Unavailable"}
                       </span>
                     </div>
                     <div className="mt-3 border-t border-[var(--line)] pt-3">
@@ -462,7 +462,7 @@ export default function WalletPage() {
                         </div>
                       ) : (
                         <p className="text-[0.75rem] leading-relaxed text-ink-muted">
-                          {policy?.reason ?? "Individual fiat receiving accounts are not available."}
+                          {policy?.reason ?? "This fiat account hasn't been created. Open Receive to request one through Noah."}
                         </p>
                       )}
                     </div>
@@ -496,10 +496,12 @@ export default function WalletPage() {
               <div className="flex items-center gap-3.5 px-5 py-4 sm:px-6">
                 <span className="flex h-9 w-9 items-center justify-center border border-[var(--line)] text-ink-2"><Landmark size={16} /></span>
                 <div className="min-w-0 flex-1">
-                  <div className="text-[0.8125rem] font-semibold text-ink">Bank payouts</div>
-                  <div className="text-[0.75rem] text-ink-muted">Not available — Circle CPN access is not enabled.</div>
+                  <div className="text-[0.8125rem] font-semibold text-ink">Fiat payouts</div>
+                  <div className="text-[0.75rem] text-ink-muted">
+                    {capabilities.payouts ? "Noah channels, subject to destination eligibility." : "Not available on this account."}
+                  </div>
                 </div>
-                <Button asChild size="sm" variant="outline"><Link href="/app/send/bank">Details</Link></Button>
+                <Button asChild size="sm" variant="outline"><Link href="/app/send/bank">{capabilities.payouts ? "Open" : "Details"}</Link></Button>
               </div>
             </div>
           </section>

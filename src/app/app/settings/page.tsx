@@ -36,8 +36,24 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { wallet } = useWallet();
+  const { wallet, reload } = useWallet();
   const { theme, setTheme } = useTheme();
+  const [kycBusy, setKycBusy] = useState(false);
+  const [kycError, setKycError] = useState<string | null>(null);
+
+  async function startKyc() {
+    setKycBusy(true);
+    setKycError(null);
+    try {
+      const res = await api<{ hostedUrl: string | null; alreadyVerified?: boolean }>("/api/kyc", { method: "POST" });
+      if (res.hostedUrl) window.location.assign(res.hostedUrl);
+      else await reload();
+    } catch (e) {
+      setKycError((e as Error).message);
+    } finally {
+      setKycBusy(false);
+    }
+  }
   const [signingOut, setSigningOut] = useState(false);
   const [install, setInstall] = useState<BIPEvent | null>(null);
   const ios = useSyncExternalStore(
@@ -125,7 +141,7 @@ export default function SettingsPage() {
           <section className="panel p-5 sm:p-6">
             <SectionHeader
               title="Identity verification"
-              description="Required for USDC withdrawals. Bank receiving is not available."
+              description="Required for fiat accounts, payouts and USDC withdrawals."
               action={<span className={cn("tag", st.cls)}>{st.label}</span>}
             />
             <div className="mt-5 border-t border-[var(--line)] pt-5">
@@ -137,12 +153,18 @@ export default function SettingsPage() {
               ) : (
                 <div className="space-y-4">
                   <p className="text-[0.8125rem] leading-relaxed text-ink-muted">
-                    DamFi no longer has a hosted identity-verification provider. Verification is completed operationally by
-                    support; no online shortcut is offered and no status is changed automatically.
+                    Noah decides verification status. If hosted onboarding is available, you will be redirected to the provider;
+                    otherwise contact support. DamFi never marks an account verified on its own.
                   </p>
-                  <Button asChild variant="outline">
-                    <a href={`mailto:${BRAND.supportEmail}`}><Mail size={14} /> Contact support</a>
-                  </Button>
+                  {kycError ? <Note tone="negative" title="Verification not started">{kycError}</Note> : null}
+                  <div className="flex flex-wrap gap-2">
+                    {wallet?.capabilities.kyc ? (
+                      <Button onClick={startKyc} loading={kycBusy} disabled={kycBusy}>Start verification</Button>
+                    ) : null}
+                    <Button asChild variant="outline">
+                      <a href={`mailto:${BRAND.supportEmail}`}><Mail size={14} /> Contact support</a>
+                    </Button>
+                  </div>
                 </div>
               )}
             </div>

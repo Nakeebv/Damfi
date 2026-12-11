@@ -37,7 +37,7 @@ export function ReceiveClient({ tag, email, qr, publicUrl }: { tag: string; emai
       <PageHeader
         eyebrow="Receive"
         title="Get paid"
-        description="A real USDC deposit address for supported networks, or an instant transfer to your DamFi tag."
+        description="Real fiat account details from Noah, a USDC deposit address from Circle, or an instant DamFi tag transfer."
         actions={<Button asChild variant="outline"><Link href="/app/send">Send money</Link></Button>}
       />
 
@@ -94,8 +94,8 @@ export function ReceiveClient({ tag, email, qr, publicUrl }: { tag: string; emai
             </div>
           </div>
           <p className="mt-5 border-t border-[var(--line)] pt-4 text-[0.75rem] leading-relaxed text-ink-muted">
-            Individual bank account numbers are not available. Any legacy bank details are retained for history and are no
-            longer an active receiving method.
+            USD virtual accounts are issued by Noah where eligible. Circle Wallets provides crypto addresses only and cannot
+            issue a bank account or IBAN. EUR availability remains subject to Noah&apos;s channel policy.
           </p>
         </div>
       </section>
@@ -286,25 +286,83 @@ function CircleDepositPanel() {
 }
 
 function FiatAccountPanel({ currency }: { currency: "USD" | "EUR" }) {
-  const { wallet } = useWallet();
-  const acct: VirtualAccount | undefined = wallet?.accounts.find((a) => a.currency === currency);
+  const { wallet, reload } = useWallet();
+  const [data, setData] = useState<{
+    items: VirtualAccount[];
+    deposits: { id: string; asset: string; amount: string; status: string; title: string; createdAt: string; providerRef?: string | null }[];
+    available: boolean;
+    policies: Record<"USD" | "EUR", { available: boolean; reason?: string; code?: string }>;
+    country: string;
+  } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  if (!wallet) return <div className="skeleton h-72" />;
+  const load = useCallback(async () => {
+    try {
+      setData(await api("/api/receive/accounts"));
+      setError(null);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }, []);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    load();
+  }, [load]);
+
+  const acct = data?.items.find((a) => a.currency === currency) ?? wallet?.accounts.find((a) => a.currency === currency);
+  const policy = data?.policies?.[currency] ?? wallet?.receivingPolicies?.[currency];
+  const verified = wallet?.user.kycStatus === "verified";
+
+  async function requestAccount() {
+    setBusy(true);
+    setError(null);
+    try {
+      await api("/api/receive/accounts", { body: { currency } });
+      await Promise.all([load(), reload()]);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!data && !wallet) return <div className="skeleton h-72" />;
 
   if (!acct) {
+    const unavailable = data ? !data.available : false;
     return (
-      <UnavailableState
-        title={`${currency} receiving accounts aren't available on this account`}
-        reason={wallet.receivingPolicies?.[currency]?.reason ?? "Individual fiat receiving accounts are not available on this account."}
-        requirement={
-          <span>
-            Circle Mint provides business-level funding instructions to Damcospace, not customer account numbers.{" "}
-            <a href={`mailto:${BRAND.supportEmail}`} className="link-underline font-medium text-[var(--bank-cta-text)]">Contact support</a>
-          </span>
-        }
-      />
+      <div className="space-y-4">
+        <UnavailableState
+          title={unavailable ? `${currency} fiat accounts are not enabled` : `${currency} receiving account not created`}
+          reason={
+            policy?.available === false
+              ? policy.reason ?? "Receiving is restricted for this account."
+              : unavailable
+                ? "Noah fiat services are not available on this deployment. No account number is shown."
+                : `Create a real ${currency} account through Noah. Account details appear only after the provider returns them.`
+          }
+          requirement={
+            policy?.available === false ? undefined : (
+              <div className="flex flex-col items-start gap-2">
+                <Button onClick={requestAccount} loading={busy} disabled={unavailable || busy || !verified}>
+                  {busy ? "Requesting…" : `Request ${currency} account`}
+                </Button>
+                {!verified ? <span className="text-[0.6875rem] text-ink-muted">Identity verification is required before requesting a fiat account.</span> : null}
+              </div>
+            )
+          }
+        />
+        {error ? <Note tone="negative" title="Account not created">{error}</Note> : null}
+        <p className="text-[0.75rem] leading-relaxed text-ink-muted">
+          Fiat accounts are issued by Noah. Circle Wallets provides crypto wallets only and cannot issue a bank account or IBAN.
+        </p>
+      </div>
     );
   }
+
+  const deposits = (data?.deposits ?? []).filter((tx) => tx.asset === currency);
 
   return (
     <div className="space-y-5">
@@ -313,25 +371,55 @@ function FiatAccountPanel({ currency }: { currency: "USD" | "EUR" }) {
           <div className="flex items-center gap-3">
             <span className="flex h-9 w-9 items-center justify-center border border-[var(--line)] text-ink-muted"><Landmark size={17} /></span>
             <div>
-              <div className="text-[0.9375rem] font-semibold text-ink">{currency} legacy account reference</div>
-              <div className="font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-warning">No longer an active receiving method</div>
+              <div className="text-[0.9375rem] font-semibold text-ink">{currency} account</div>
+              <div className="font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-ink-muted">{acct.rail} · Noah</div>
             </div>
           </div>
-          <span className="tag border-warning/30 text-warning">Legacy</span>
+          <span className={cn("tag", acct.status === "active" ? "border-positive/30 text-positive" : "border-warning/30 text-warning")}>
+            {acct.status ?? "active"}
+          </span>
         </div>
         <div className="border-b border-[var(--line)] bg-[var(--surface-2)] px-5 py-4 sm:px-6">
-          <Note tone="warning" title="Do not send new funds to these details">
-            This record was issued by the retired banking provider. DamFi no longer processes deposits against it. Contact
-            support before sending anything to these details.
+          <Note tone="warning" title={`Send only ${currency} by ${acct.rail}`}>
+            These details were issued by Noah for this account. Sending another currency or using another rail can delay or
+            return the payment. DamFi credits a deposit only after the provider confirms it.
           </Note>
         </div>
         <div className="divide-y divide-[var(--line)] px-5 sm:px-6">
-          <CopyField label="Account holder" value={acct.holderName} mono={false} />
+          <CopyField label="Account holder" value={acct.holderName ?? ""} mono={false} />
           <CopyField label={currency === "USD" ? "Account number" : "IBAN"} value={acct.accountNumber} />
-          <CopyField label={currency === "USD" ? "Routing number" : "BIC / SWIFT"} value={acct.bankCode} />
-          <CopyField label="Bank" value={acct.bankName} mono={false} />
+          {acct.bankCode ? <CopyField label={currency === "USD" ? "Routing number" : "BIC / SWIFT"} value={acct.bankCode} /> : null}
+          {acct.bankName ? <CopyField label="Bank" value={acct.bankName} mono={false} /> : null}
+          {acct.bankAddress ? <CopyField label="Bank address" value={acct.bankAddress} mono={false} /> : null}
         </div>
       </div>
+
+      <div className="panel overflow-hidden">
+        <div className="p-5 sm:p-6">
+          <SectionHeader title="Incoming transfers" description="Provider status; pending funds are not available to spend." />
+        </div>
+        {deposits.length ? (
+          <ul className="divide-y divide-[var(--line)] border-t border-[var(--line)]">
+            {deposits.map((tx) => (
+              <li key={tx.id} className="flex items-center justify-between gap-4 px-5 py-3.5 sm:px-6">
+                <div>
+                  <div className="text-[0.8125rem] font-semibold text-ink">{tx.title}</div>
+                  <div className="font-mono text-[0.5625rem] uppercase tracking-[0.06em] text-ink-muted">
+                    {new Date(tx.createdAt).toLocaleDateString()} · {tx.status}
+                  </div>
+                </div>
+                <div className={cn("num text-[0.8125rem] font-semibold", tx.status === "completed" ? "text-positive" : "text-ink-muted")}>
+                  +{tx.amount} {currency}
+                </div>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="border-t border-[var(--line)] px-5 py-4 text-[0.8125rem] text-ink-muted">No fiat deposits recorded yet.</p>
+        )}
+      </div>
+
+      {error ? <Note tone="negative" title="Account action failed">{error}</Note> : null}
     </div>
   );
 }

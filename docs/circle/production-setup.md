@@ -6,7 +6,7 @@ transfer, webhook registration or customer funds.
 ## 1. Eligibility and approval
 
 - Circle Wallets account approved for the Damcospace legal entity and target jurisdictions.
-- Compliance/KYC operating model approved (DamFi has no hosted customer KYC provider).
+- Compliance/KYC operating model approved (Noah hosted onboarding is the fiat path where HTTPS and provider policy allow).
 - Gas Station eligibility and billing approved for the EVM networks in use.
 - Circle Mint: separate institutional approval, KYB and jurisdiction review. Do not imply Mint access from Wallets access.
 - CPN: separate OFI/BFI onboarding. Do not imply NGN payouts from Wallets access.

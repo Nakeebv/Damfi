@@ -4,11 +4,13 @@ A global financial application for holding digital dollars, sending money across
 **DamFi is a product of Damcospace.**
 
 - **Stack:** Next.js (App Router) · React 19 · TypeScript · Tailwind CSS v4 · PostgreSQL + Drizzle
+- **Fiat infrastructure:** Noah — USD/EUR virtual accounts, fiat deposits, payouts, hosted KYC and fiat quotes.
 - **Crypto infrastructure:** [Circle Wallets](https://developers.circle.com/wallets) — developer-controlled wallets,
-  per-customer deposit addresses, on-chain USDC transactions, signed v2 webhooks. Circle Mint is integrated for
-  business-level funding only; CPN and CCTP are documented but not enabled.
-- **Ledger:** DamFi double-entry ledger (PostgreSQL). Circle is the provider source of truth for on-chain execution;
-  DamFi is the source of truth for customer balances.
+  per-customer USDC addresses, on-chain transfers and signed v2 webhooks.
+- **Ledger:** DamFi double-entry ledger (PostgreSQL). Noah is authoritative for fiat execution, Circle for on-chain
+  execution, and DamFi is the source of truth for customer balances.
+- **Ownership:** [Noah fiat / Circle crypto](docs/circle/provider-ownership.md). Circle Wallets does not provide bank
+  accounts; Noah does not provide blockchain wallets.
 - **Apps:** Web + installable PWA (Android/iOS home screen).
 - **Design system:** **"Forest Ledger"** — warm-paper canvas, deep forest identity, bone CTAs, IBM Plex Serif /
   Manrope / Plex Mono. Living guide at `/design` for allowlisted developers.
@@ -16,9 +18,9 @@ A global financial application for holding digital dollars, sending money across
 ## Run
 
 ```bash
-cp .env.example .env       # set DATABASE_URL; add Circle testnet credentials for provider work
+cp .env.example .env       # set DATABASE_URL; add the Noah and Circle sandbox credentials you have
 npm install
-npm run db:migrate         # apply the additive Circle migration
+npm run db:migrate         # apply additive migrations; never reseeds or truncates data
 npm run dev
 ```
 
@@ -26,15 +28,17 @@ Open `http://localhost:3000`. If port 3000 is occupied, use `npm run dev -- -p 4
 
 ### Provider availability is honest
 
-Without valid Circle credentials **and** `CIRCLE_WALLETS_ENABLED=true`, crypto operations are unavailable and shown as
-unavailable. No balance, address, transaction, account number or exchange rate is fabricated, and a new account starts at
-zero.
+Without valid Noah credentials, fiat services are unavailable. Without Circle credentials, read-only verification and
+`CIRCLE_WALLETS_ENABLED=true`, crypto operations are unavailable. No balance, address, account number, quote or exchange
+rate is fabricated, and a new account starts at zero.
 
-- **USDC receive** returns a real Circle address per network.
+- **USD fiat account** is a real Noah virtual account requested by an eligible, verified customer. EUR is subject to Noah's
+  channel policy and is not promised.
+- **Fiat payouts** use Noah channel discovery, form preparation, quotes and provider status. Acceptance is not settlement.
+- **USDC receive** returns a real Circle address per network once Circle mutations are verified and enabled.
 - **USDC withdraw** reserves the balance, requires admin review, then submits a Circle transaction.
-- **USD/EUR bank receiving, bank payouts, hosted KYC, conversion and bills** are unavailable. Circle Wallets does not
-  provide customer bank accounts; Circle Mint is a business treasury product; CPN access is not enabled.
-- **Internal DamFi transfers** are unchanged and never call Circle.
+- **Internal DamFi transfers** never call a provider.
+- **Conversion and bills** remain unavailable; no cross-provider fiat↔USDC bridge exists.
 - Market prices are indicative display data and never settle a balance.
 
 ### Circle environments
@@ -60,12 +64,12 @@ The ledger uses append-only journals; the database rejects an unbalanced journal
 
 ### What has and has not been verified
 
-- **Verified:** exact decimal arithmetic, Circle request shape, entity-secret encryption, ECDSA-SHA256 webhook
-  verification, deposit/withdrawal ledger accounting (isolated PostgreSQL + mocked Circle transport), migration
-  preservation of historical rows, typecheck, lint and production build.
-- **Not verified:** any live Circle call. There are no Circle credentials or account approvals in this checkout. Wallet
-  creation, address generation, transaction submission, webhook delivery, Gas Station, Mint and CPN are untested against
-  Circle. Readiness is local only; no external probe is permitted in the pre-API phase. Do not claim production readiness.
+- **Verified locally:** exact decimal arithmetic, Noah configuration/policy/webhook signature and settled/duplicate fiat
+  processing against an isolated database; Circle locked dashboard and wallet-creation state machine; entity-secret SDK
+  path; ECDSA webhook verification; ledger integrity; typecheck, lint, build and Playwright.
+- **Not verified live:** any Circle or Noah request. The Circle sandbox key is unrotated and read-only verification has not
+  passed, so Circle mutations are locked. Noah account creation, payouts, quotes and hosted KYC have not been exercised in
+  this task. Provider availability remains subject to account approval and channel policy.
 
 ### Internal engineering surfaces
 
@@ -112,7 +116,8 @@ Current reference:
 - [Security](docs/circle/security.md)
 - [Production activation](docs/circle/production-setup.md)
 - [Rollback and recovery](docs/circle/rollback-and-recovery.md)
-- [Legacy provider removal](docs/circle/legacy-provider-removal.md)
+- [Provider ownership](docs/circle/provider-ownership.md)
+- [Noah restoration history](docs/circle/legacy-provider-removal.md)
 - [Design system — Forest Ledger](docs/design-system.md)
 - [Frontend architecture](docs/frontend-architecture.md)
 - [Architecture and scalability](docs/architecture-and-scalability.md)
@@ -128,6 +133,8 @@ Current reference:
 | `src/lib/brand.ts` | Product name, tagline, attribution, contact addresses |
 | `src/app/globals.css` | Design tokens, typography, surfaces, motion |
 | `src/lib/capabilities.ts` | The only place that decides whether a money feature is available |
+| `src/lib/noah/config.ts` | Noah fiat environment and credential presence |
+| `src/lib/noah.ts` | Noah Business API client, signing and endpoint helpers |
 | `src/lib/circle/config.ts` | Circle environment, credentials and operator switches |
 | `src/lib/circle/client.ts` | Circle REST transport and error contract |
 | `src/lib/circle/wallets.ts` | Wallet set, customer/treasury wallets, balances |
@@ -137,6 +144,10 @@ Current reference:
 | `src/lib/circle/ledger.ts` | Balanced journals for Circle activity |
 | `src/lib/decimal.ts` | Exact financial arithmetic |
 | `src/db/schema.ts` | Ledger, account and Circle evidence schema |
+| `src/app/api/receive/accounts/` | Noah fiat virtual-account workflow |
+| `src/app/api/payouts/` | Noah channel, quote and payout workflow |
+| `src/app/api/webhooks/noah/` | Verified Noah fiat webhook receiver |
+| `src/app/admin/noah/` | Noah fiat operations and persisted provider state |
 | `src/app/api/circle/` | Customer Circle routes |
 | `src/app/api/webhooks/circle/` | Verified Circle webhook receiver |
 | `src/app/admin/circle/` | Circle operations, withdrawals, webhooks, reconciliation, Mint |

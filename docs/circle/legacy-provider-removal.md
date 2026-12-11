@@ -1,3 +1,6 @@
+> **Superseded 2026-12-11:** Noah fiat has been restored. This document is retained as removal history. See
+> [provider-ownership.md](./provider-ownership.md) for the active architecture.
+
 # Legacy provider removal
 
 ## What was removed

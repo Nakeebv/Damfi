@@ -14,13 +14,24 @@ Next.js route handlers ──► DamFi services ──► Circle REST (server-on
 PostgreSQL
 ```
 
-Circle is the provider source of truth for wallet addresses, on-chain balances, transaction state and webhooks. The DamFi
-ledger is the source of truth for what a customer owns. The two are reconciled; one is never substituted for the other.
+Noah is the provider source of truth for fiat virtual accounts, fiat transactions and payout state. Circle is the provider
+source of truth for wallet addresses, on-chain balances, transaction state and webhooks. The DamFi ledger is the source of
+truth for what a customer owns. Provider state is reconciled into that ledger; no provider balance is treated as a customer
+balance.
+
+Provider ownership is documented in [provider-ownership.md](./provider-ownership.md).
 
 ## Modules
 
 | Module | Responsibility |
 | --- | --- |
+| `src/lib/noah/config.ts` | Noah fiat environment, credential presence and safe public projection |
+| `src/lib/noah.ts` | Noah Business API client, JWT signing, timeouts and endpoint helpers |
+| `src/lib/noah/webhook.ts` | Noah SHA-384 raw-body signature verification |
+| `src/lib/receiving.ts` | Country/currency fiat account eligibility policy |
+| `src/app/api/receive/accounts/route.ts` | Real Noah USD/EUR virtual-account workflow |
+| `src/app/api/payouts/**` | Noah channel discovery, quote preparation and payout execution |
+| `src/app/api/webhooks/noah/route.ts` | Noah event idempotency and fiat ledger processing |
 | `src/lib/circle/config.ts` | Environment selection, credential validation, operator switches, safe public projection |
 | `src/lib/circle/client.ts` | REST transport: bearer auth, request id, timeouts, GET-only retry, structured errors |
 | `src/lib/circle/entity-secret.ts` | Validate the Entity Secret and call the official SDK's fresh-ciphertext generator per sensitive request |
@@ -72,7 +83,7 @@ The chain code and token id are selected from the same environment object. There
 
 ## Non-goals
 
-- No customer fiat virtual accounts (Circle Wallets does not provide them; Mint's virtual account is business-level).
+- Customer fiat virtual accounts are provided by **Noah**, not Circle. Circle Mint's account is business-level only; Circle Wallets cannot issue bank accounts.
 - No customer conversion (Circle Mint FX is a business treasury product).
 - No CPN payout route until participation is approved.
 - No CCTP product.

@@ -71,6 +71,13 @@
       "when": 1797017205727,
       "tag": "0009_handy_synch",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797021318341,
+      "tag": "0010_brave_starfox",
+      "breakpoints": true
     }
   ]
 }

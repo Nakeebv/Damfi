@@ -14,6 +14,17 @@ All routes are server-rendered Next.js route handlers. Authenticated responses a
 | POST | `/api/circle/withdrawals/[id]/cancel` | session + origin | Cancel before provider submission |
 | GET | `/api/circle/transactions/[id]` | session | Status for an owned withdrawal or deposit |
 
+## Noah fiat
+
+| Method | Route | Auth | Purpose |
+| --- | --- | --- | --- |
+| GET/POST | `/api/receive/accounts` | session (+ origin for POST) | Read owned fiat accounts; request a real Noah USD/EUR virtual account |
+| GET/POST | `/api/kyc` | session (+ origin for POST) | Provider status and hosted onboarding where HTTPS/provider policy allow |
+| GET | `/api/payouts/countries`, `/channels`, `/form` | session | Provider-discovered payout destinations and recipient schema |
+| POST | `/api/payouts/prepare` | session + KYC + origin | Persist a provider quote/session |
+| POST | `/api/payouts` | session + KYC + origin + `Idempotency-Key` | Reserve, submit and settle/release a fiat payout |
+| POST | `/api/webhooks/noah` | Noah SHA-384 signature | Idempotent fiat deposit/payout processing |
+
 ## Webhooks and jobs
 
 | Method | Route | Auth | Purpose |

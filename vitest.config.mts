@@ -12,5 +12,8 @@ export default defineConfig({
     include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts"],
     testTimeout: 30_000,
     restoreMocks: true,
+    // Integration files share one disposable PostgreSQL database; parallel files
+    // would truncate each other and deadlock.
+    fileParallelism: false,
   },
 });
