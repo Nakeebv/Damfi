@@ -36,12 +36,9 @@ const STATUS: Record<string, { label: string; cls: string }> = {
 
 export default function SettingsPage() {
   const router = useRouter();
-  const { wallet, reload } = useWallet();
+  const { wallet } = useWallet();
   const { theme, setTheme } = useTheme();
-  const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
-  const [kycMsg, setKycMsg] = useState<string | null>(null);
-  const [kycError, setKycError] = useState<string | null>(null);
   const [install, setInstall] = useState<BIPEvent | null>(null);
   const ios = useSyncExternalStore(
     () => () => {},
@@ -55,38 +52,12 @@ export default function SettingsPage() {
       setInstall(e as BIPEvent);
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
-    if (new URLSearchParams(window.location.search).get("kyc") === "return") {
-      api("/api/kyc")
-        .then(() => {
-          setKycMsg("We're checking your verification status. This can take a few seconds.");
-          return reload();
-        })
-        .catch(() => {});
-    }
     return () => window.removeEventListener("beforeinstallprompt", onPrompt);
-  }, [reload]);
+  }, []);
 
   const user = wallet?.user;
   const kyc = user?.kycStatus ?? "unverified";
   const st = STATUS[kyc] ?? STATUS.unverified;
-
-  async function startKyc() {
-    setBusy(true);
-    setKycError(null);
-    try {
-      const r = await api<{ hostedUrl?: string }>("/api/kyc", { method: "POST", body: {} });
-      if (r.hostedUrl) {
-        window.location.href = r.hostedUrl;
-        return;
-      }
-      setKycMsg("Verification submitted.");
-      await reload();
-    } catch (e) {
-      setKycError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function signOut(all = false) {
     setSigningOut(true);
@@ -154,29 +125,20 @@ export default function SettingsPage() {
           <section className="panel p-5 sm:p-6">
             <SectionHeader
               title="Identity verification"
-              description="Required for receiving accounts and withdrawals."
+              description="Required for USDC withdrawals. Bank receiving is not available."
               action={<span className={cn("tag", st.cls)}>{st.label}</span>}
             />
             <div className="mt-5 border-t border-[var(--line)] pt-5">
               {kyc === "verified" ? (
                 <Note tone="positive" title="Verified">
-                  Your identity has been approved. Some destinations may require additional information.
+                  Your identity has been approved. USDC withdrawals can be requested; some destinations may require additional
+                  information.
                 </Note>
-              ) : wallet?.capabilities.kyc ? (
-                <>
-                  <p className="text-[0.8125rem] leading-relaxed text-ink-muted">
-                    Complete verification in a secure hosted flow. Your status updates automatically once approved.
-                  </p>
-                  {kycMsg ? <div className="mt-4"><Note tone="neutral">{kycMsg}</Note></div> : null}
-                  {kycError ? <div className="mt-4"><Note tone="negative" title="Verification couldn't start">{kycError}</Note></div> : null}
-                  <Button onClick={startKyc} loading={busy} className="mt-5">
-                    {kyc === "pending" ? "Continue verification" : "Start verification"}
-                  </Button>
-                </>
               ) : (
                 <div className="space-y-4">
                   <p className="text-[0.8125rem] leading-relaxed text-ink-muted">
-                    Identity verification isn&apos;t available on this account right now. Contact support and we&apos;ll help you complete it.
+                    DamFi no longer has a hosted identity-verification provider. Verification is completed operationally by
+                    support; no online shortcut is offered and no status is changed automatically.
                   </p>
                   <Button asChild variant="outline">
                     <a href={`mailto:${BRAND.supportEmail}`}><Mail size={14} /> Contact support</a>

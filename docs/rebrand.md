@@ -84,7 +84,7 @@ Technical identifiers that were **not** renamed blindly:
 | Identifier | Decision |
 | --- | --- |
 | Session cookie `damfi_session` | Already DamFi; kept (renaming would sign every customer out). |
-| `NOAH_*` environment keys | Provider-owned names; kept unchanged. |
+| `CIRCLE_*` environment keys | Provider-owned names; documented in `.env.example`. |
 | `DAMFI_*` app keys | Renamed from the old `DAMCO_*` prefix where they are ours. |
 | Database | Copied to `damfi` with data intact; the old `damcoflow` database is retained, not dropped, as history. Row counts verified (users 2, transactions 5, balances 5 before and after). |
 | Historical test rows | Retained; not displayed in the application. New QA accounts use `@damfi.test`. |

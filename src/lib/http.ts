@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { NoahError } from "./noah";
+import { CircleError } from "./circle/errors";
 
 export class ApiError extends Error {
   status: number;
@@ -20,30 +20,32 @@ export function route<A extends unknown[]>(fn: (...args: A) => Promise<Response>
       if (e instanceof ApiError) {
         return NextResponse.json({ error: e.message, ...(e.code ? { code: e.code } : {}) }, { status: e.status });
       }
-      if (e instanceof NoahError) {
+      if (e instanceof CircleError) {
         // Provider payloads are internal. Log the failure for operations, but
         // never return provider wording or status codes to the customer: they
         // can contain configuration and integration detail.
-        console.error("[provider]", e.status, e.message);
-        const providerAction =
-          e.body && typeof e.body === "object" && "Action" in e.body
-            ? String((e.body as { Action?: unknown }).Action ?? "")
-            : "";
-        if (providerAction.toLowerCase().includes("account balance")) {
+        console.error("[circle]", e.status, e.code);
+        if (e.status === 429) {
+          return NextResponse.json({ error: "Too many requests. Try again shortly.", code: "rate_limited" }, { status: 429 });
+        }
+        if (e.status === 404) {
+          return NextResponse.json({ error: "Not found.", code: "not_found" }, { status: 404 });
+        }
+        if (e.status === 409) {
           return NextResponse.json(
-            {
-              error: "This payout is not available yet because the provider account has no settlement balance. No money has moved.",
-              code: "provider_balance_required",
-            },
+            { error: "That request conflicts with the current state. Refresh and try again.", code: e.code },
             { status: 409 },
           );
         }
+        if (e.status === 422) {
+          return NextResponse.json(
+            { error: "The provider could not accept that request. No money has moved.", code: e.code },
+            { status: 422 },
+          );
+        }
         return NextResponse.json(
-          {
-            error: "We couldn't complete that request. No money has moved. Try again, or contact support if it continues.",
-            code: "provider_error",
-          },
-          { status: 502 },
+          { error: "We couldn't complete that request. No money has moved. Try again, or contact support if it continues.", code: e.code },
+          { status: e.status === 503 ? 503 : 502 },
         );
       }
       console.error("[api]", e);

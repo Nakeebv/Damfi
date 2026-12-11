@@ -1,20 +1,17 @@
 /**
- * Conversion capability summary after the 2026-12-06 docs audit.
+ * Conversion capability summary.
  *
- * These are separate provider products:
- * - bank deposit -> crypto (workflow; currently configured on the USD account)
- * - crypto deposit -> fiat payout (Standard onchain-deposit workflow; blocked by
- *   zero USDC_TEST business balance and therefore no FormSessionID)
- * - direct sell (not the documented path for this Standard-model customer)
- * - internal balance exchange (no documented execution API)
+ * DamFi does not offer customer conversion. Circle Mint cross-currency trades
+ * are a business-account treasury product: they move the business's own funds
+ * and do not settle an individual customer's DamFi balance. No conversion is
+ * exposed to customers.
  */
 export const CONVERSION_STATUS = {
   available: false,
-  code: "mixed" as const,
-  customerReason:
-    "Conversions are split across provider workflows. Bank-deposit conversion is configured; crypto-to-fiat automated payout is not ready for this account.",
+  code: "provider_unavailable" as const,
+  customerReason: "Conversion isn't available on your account. Contact support if you believe this is a mistake.",
   adminReason:
-    "Docs audit: Standard customer. Direct sell is not the documented path. Automated payout workflow requires a payout FormSessionID, which prepare cannot issue because Noah returns 404 Action=get current account balance for USDC_TEST (zero business balance). Bank onramp exists; internal fiat-to-fiat balance exchange has no documented API.",
+    "No customer conversion provider is integrated. Circle Mint FX is a business-account product and cannot settle customer ledger balances.",
   requiredProviderAction:
-    "Noah account manager must issue test USDC_TEST liquidity (and confirm workflow entitlement) before the Standard automated-payout workflow can be prepared and executed.",
+    "A customer-facing conversion product with documented quote, execution and settlement APIs would be required before this feature can be enabled.",
 };

@@ -16,7 +16,8 @@ export default async function ReconciliationPage() {
       amount: transactions.amount,
       status: transactions.status,
       title: transactions.title,
-      noahRef: transactions.noahRef,
+      provider: transactions.provider,
+      circleRef: transactions.circleRef,
       createdAt: transactions.createdAt,
     })
     .from(transactions)
@@ -31,8 +32,8 @@ export default async function ReconciliationPage() {
       <div className="eyebrow">Reconciliation</div>
       <h1 className="mt-3 type-h1">Pending transactions and provider events</h1>
       <p className="mt-3 max-w-[48rem] text-[0.9375rem] leading-relaxed text-ink-muted">
-        Nothing here is auto-resolved. A pending transaction only becomes completed when the verified provider lifecycle
-        establishes settlement; a webhook alone is not a balance edit.
+        Nothing here is auto-resolved. A pending transaction only becomes completed when the verified Circle lifecycle
+        establishes settlement; a webhook alone is not a balance edit. Use Circle reconciliation for provider exceptions.
       </p>
 
       <section className="mt-8 border border-[var(--line)] bg-[var(--surface)]">
@@ -40,7 +41,7 @@ export default async function ReconciliationPage() {
         {pending.length ? (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[58rem] text-left text-[0.8125rem]">
-              <thead className="border-b border-[var(--line)] text-ink-muted"><tr>{["Created", "Customer", "Type", "Amount", "Provider ref", "DamFi status"].map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr></thead>
+              <thead className="border-b border-[var(--line)] text-ink-muted"><tr>{["Created", "Customer", "Type", "Amount", "Circle ref", "DamFi status"].map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr></thead>
               <tbody className="divide-y divide-[var(--line)]">
                 {pending.map((t) => (
                   <tr key={t.id}>
@@ -48,7 +49,7 @@ export default async function ReconciliationPage() {
                     <td className="p-3">{t.email}</td>
                     <td className="p-3">{t.kind}</td>
                     <td className="p-3 font-mono text-[0.6875rem]">{t.amount} {t.asset}</td>
-                    <td className="p-3 font-mono text-[0.625rem] text-ink-muted">{t.noahRef ?? "—"}</td>
+                    <td className="p-3 font-mono text-[0.625rem] text-ink-muted">{t.circleRef ?? "—"}</td>
                     <td className="p-3">{t.status}</td>
                   </tr>
                 ))}

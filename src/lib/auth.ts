@@ -5,7 +5,7 @@ import { and, eq, gt } from "drizzle-orm";
 import { db } from "@/db";
 import { sessions, users } from "@/db/schema";
 import { ApiError } from "./http";
-import { isNoahLive } from "./noah";
+
 
 const COOKIE = "damfi_session";
 const SESSION_DAYS = 30;
@@ -70,10 +70,14 @@ export async function requireUser(): Promise<SessionUser> {
   return user;
 }
 
-/** In live Noah mode, money-moving flows require a verified customer. */
+/**
+ * Money-moving flows require a verified customer. After the provider migration
+ * DamFi has no hosted KYC provider, so verification is performed operationally;
+ * the check itself still fails closed.
+ */
 export function requireKyc(user: SessionUser) {
-  if (isNoahLive() && user.kycStatus !== "verified") {
-    throw new ApiError(403, "Verify your identity in Settings to use this feature.");
+  if (user.kycStatus !== "verified") {
+    throw new ApiError(403, "Identity verification is required before this feature can be used. Contact support.");
   }
 }
 

@@ -39,10 +39,22 @@ try {
   const wallet = await api.get("/api/wallet");
   const wbody = await wallet.json();
   check("authenticated wallet returns own balances", wallet.status() === 200 && typeof wbody.balances === "object", JSON.stringify(wbody.balances ?? {}));
+  const adminAllowlist = (process.env.DAMFI_ADMIN_EMAILS || process.env.DAMFI_INTERNAL_EMAILS || "")
+    .split(",")
+    .map((email) => email.trim().toLowerCase())
+    .filter(Boolean);
   const customerAdmin = await api.get("/admin");
-  check("customer cannot access admin page", customerAdmin.status() === 404, String(customerAdmin.status()));
-  const customerAdminApi = await api.post("/api/payouts/prepare", { data: {}, headers: { Origin: BASE } });
-  check("customer cannot invoke privileged prepare with empty payload as admin", customerAdminApi.status() !== 200, String(customerAdminApi.status()));
+  const isAdmin = adminAllowlist.includes(EMAIL.toLowerCase());
+  check(
+    "customer cannot access admin page unless allowlisted",
+    isAdmin ? customerAdmin.status() === 200 : customerAdmin.status() === 404,
+    isAdmin ? "test account is an allowlisted admin" : String(customerAdmin.status()),
+  );
+  const customerAdminApi = await api.post("/api/admin/circle/withdrawals/00000000-0000-0000-0000-000000000000", {
+    data: { action: "approve" },
+    headers: { Origin: BASE },
+  });
+  check("customer cannot invoke an admin withdrawal action", customerAdminApi.status() === 401 || customerAdminApi.status() === 404, String(customerAdminApi.status()));
 
   const csrf = await api.post("/api/transfers/internal", {
     data: { to: "@kelechiobi3803", asset: "USD", amount: 1 },
@@ -50,10 +62,13 @@ try {
   });
   check("cross-origin transfer is rejected", csrf.status() === 403, String(csrf.status()));
 
-  const unsigned = await api.post("/api/webhooks/noah", { data: { EventType: "Customer", Data: {} } });
-  check("unsigned webhook is rejected", unsigned.status() === 401, String(unsigned.status()));
-  const invalid = await api.post("/api/webhooks/noah", { data: { EventType: "Customer", Data: {} }, headers: { "webhook-signature": "not-a-signature" } });
-  check("invalid webhook signature is rejected", invalid.status() === 401, String(invalid.status()));
+  const unsigned = await api.post("/api/webhooks/circle", { data: { version: 2 } });
+  check("unsigned webhook is rejected", [401, 503].includes(unsigned.status()), String(unsigned.status()));
+  const invalid = await api.post("/api/webhooks/circle", {
+    data: { version: 2 },
+    headers: { "x-circle-signature": "not-a-signature", "x-circle-key-id": "879dc113-5ca4-4ff7-a6b7-54652083fcf8" },
+  });
+  check("invalid webhook signature is rejected", [401, 503].includes(invalid.status()), String(invalid.status()));
 
   const loginHeaders = await api.get("/login");
   const h = loginHeaders.headers();

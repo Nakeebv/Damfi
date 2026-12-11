@@ -16,6 +16,9 @@ const BASE_URL = process.env.PLAYWRIGHT_BASE_URL || `http://127.0.0.1:${PORT}`;
 
 export default defineConfig({
   testDir: "./tests",
+  // Unit/integration tests are Vitest files, not browser specs.
+  testMatch: /.*\.spec\.ts/,
+  testIgnore: ["unit/**", "integration/**"],
   fullyParallel: false,
   workers: 1,
   timeout: 90_000,

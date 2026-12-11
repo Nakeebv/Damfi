@@ -14,7 +14,7 @@ export default async function PricingPage() {
       <h1 className="mt-3 type-h1">Customer pricing</h1>
       <p className="mt-3 max-w-[46rem] text-[0.9375rem] leading-relaxed text-ink-muted">
         One server-side schedule for every rail. Saving creates a new version and deactivates the previous one; completed
-        transactions keep their own fee snapshot. Values are DamFi customer pricing, not Noah provider costs.
+        transactions keep their own fee snapshot. Values are DamFi customer pricing, not provider costs.
       </p>
 
       <section className="mt-6 border border-[var(--line)] bg-[var(--surface)] p-4">
@@ -24,7 +24,7 @@ export default async function PricingPage() {
             <span key={amount}>USD {amount.toLocaleString()} → ACH {calculateFee(pricing.ach, amount).toFixed(2)} · FedNow {calculateFee(pricing.fednow, amount).toFixed(2)}</span>
           ))}
         </div>
-        <p className="mt-2 text-[0.6875rem] text-ink-muted">Calculated by the server-side engine; not yet applied to a transaction because no payout rail can currently be executed at Noah.</p>
+        <p className="mt-2 text-[0.6875rem] text-ink-muted">Calculated by the server-side engine. USDC withdrawal fees are applied as an explicit fee line on the withdrawal review.</p>
       </section>
 
       <div className="mt-8 space-y-4">

@@ -4,6 +4,7 @@ import { journalEntries, journals, ledgerAccounts } from "@/db/schema";
 import { ApiError } from "./http";
 import type { Tx } from "./ledger";
 import type { AssetCode } from "./assets";
+import { parseDecimal, toDbFixed8, fromDb, formatDecimal } from "./decimal";
 
 export type LedgerAccountType = "asset" | "liability" | "equity" | "revenue" | "expense";
 
@@ -15,6 +16,8 @@ export const SYSTEM_ACCOUNTS = {
   providerExpense: (asset: string) => `system:provider-expense:${asset}`,
   networkFeeExpense: (asset: string) => `system:network-fee-expense:${asset}`,
   suspense: (asset: string) => `system:suspense:${asset}`,
+  circleClearing: (asset: string) => `system:circle-clearing:${asset}`,
+  circleMintCash: (currency: string) => `system:circle-mint-cash:${currency}`,
 } as const;
 
 export function customerAccountCode(userId: string, asset: string) {
@@ -35,8 +38,9 @@ type AccountSpec = {
 };
 
 type EntrySpec = AccountSpec & {
-  debit?: number;
-  credit?: number;
+  /** Decimal string or a legacy Number. Strings are exact; Number is parsed to its shortest decimal. */
+  debit?: number | string;
+  credit?: number | string;
 };
 
 export class DuplicateJournalError extends Error {
@@ -111,20 +115,26 @@ export async function postJournal(
     if (existing) throw new DuplicateJournalError(existing.id);
   }
 
-  const totals = new Map<string, { debit: number; credit: number }>();
+  const totals = new Map<string, { debit: bigint; credit: bigint }>();
   for (const entry of input.entries) {
-    const debit = entry.debit ?? 0;
-    const credit = entry.credit ?? 0;
-    if (debit < 0 || credit < 0) throw new ApiError(500, "Journal amounts cannot be negative");
-    if (debit > 0 && credit > 0) throw new ApiError(500, "A journal entry cannot be both debit and credit");
-    if (debit === 0 && credit === 0) throw new ApiError(500, "A journal entry requires a debit or credit");
-    const cur = totals.get(entry.currency) ?? { debit: 0, credit: 0 };
+    let debit: bigint;
+    let credit: bigint;
+    try {
+      debit = parseDecimal(entry.debit ?? 0);
+      credit = parseDecimal(entry.credit ?? 0);
+    } catch {
+      throw new ApiError(500, "Journal amount is not a valid decimal");
+    }
+    if (debit < 0n || credit < 0n) throw new ApiError(500, "Journal amounts cannot be negative");
+    if (debit > 0n && credit > 0n) throw new ApiError(500, "A journal entry cannot be both debit and credit");
+    if (debit === 0n && credit === 0n) throw new ApiError(500, "A journal entry requires a debit or credit");
+    const cur = totals.get(entry.currency) ?? { debit: 0n, credit: 0n };
     cur.debit += debit;
     cur.credit += credit;
     totals.set(entry.currency, cur);
   }
   for (const [currency, t] of totals) {
-    if (Math.abs(t.debit - t.credit) > 1e-8) {
+    if (t.debit !== t.credit) {
       throw new ApiError(500, `Unbalanced journal for ${currency}`);
     }
   }
@@ -146,8 +156,8 @@ export async function postJournal(
       journalId: journal.id,
       accountId,
       currency: entry.currency,
-      debit: (entry.debit ?? 0).toFixed(8),
-      credit: (entry.credit ?? 0).toFixed(8),
+      debit: toDbFixed8(parseDecimal(entry.debit ?? 0)),
+      credit: toDbFixed8(parseDecimal(entry.credit ?? 0)),
     });
   }
 
@@ -157,7 +167,7 @@ export async function postJournal(
 /** Move available customer funds into a reserved liability before a provider write. */
 export async function reserveCustomerFunds(
   tx: Tx,
-  input: { userId: string; asset: string; amount: number; reference: string; idempotencyKey?: string | null; metadata?: Record<string, unknown> },
+  input: { userId: string; asset: string; amount: number | string; reference: string; idempotencyKey?: string | null; metadata?: Record<string, unknown> },
 ) {
   return postJournal(tx, {
     reference: input.reference,
@@ -189,7 +199,7 @@ export async function reserveCustomerFunds(
 /** Recognize provider settlement: reserved liability becomes a provider claim. */
 export async function settleCustomerReserve(
   tx: Tx,
-  input: { userId: string; asset: string; amount: number; reference: string; idempotencyKey?: string | null; metadata?: Record<string, unknown> },
+  input: { userId: string; asset: string; amount: number | string; reference: string; idempotencyKey?: string | null; metadata?: Record<string, unknown> },
 ) {
   return postJournal(tx, {
     reference: input.reference,
@@ -221,7 +231,7 @@ export async function settleCustomerReserve(
 /** Release a reservation back to available after a confirmed provider rejection. */
 export async function releaseCustomerReserve(
   tx: Tx,
-  input: { userId: string; asset: string; amount: number; reference: string; idempotencyKey?: string | null; metadata?: Record<string, unknown> },
+  input: { userId: string; asset: string; amount: number | string; reference: string; idempotencyKey?: string | null; metadata?: Record<string, unknown> },
 ) {
   return postJournal(tx, {
     reference: input.reference,
@@ -283,8 +293,8 @@ export async function reverseJournal(
       currency: r.currency,
       ownerUserId: r.ownerUserId,
       isSystem: r.isSystem,
-      debit: Number(r.credit),
-      credit: Number(r.debit),
+      debit: r.credit,
+      credit: r.debit,
     })),
   });
   await tx.update(journals).set({ status: "reversed" }).where(eq(journals.id, originalJournalId));
@@ -294,10 +304,16 @@ export async function reverseJournal(
 
 /** Read the customer liability balance directly from the journal. */
 export async function customerJournalBalance(userId: string, asset: string): Promise<number> {
+  const exact = await customerJournalBalanceExact(userId, asset);
+  return Number(formatDecimal(exact));
+}
+
+/** Exact customer liability balance read from the journal, in 18-decimal units. */
+export async function customerJournalBalanceExact(userId: string, asset: string): Promise<bigint> {
   const entries = await db
     .select({ debit: journalEntries.debit, credit: journalEntries.credit })
     .from(journalEntries)
     .innerJoin(ledgerAccounts, eq(ledgerAccounts.id, journalEntries.accountId))
     .where(and(eq(ledgerAccounts.ownerUserId, userId), eq(ledgerAccounts.currency, asset)));
-  return entries.reduce((sum, e) => sum + Number(e.credit) - Number(e.debit), 0);
+  return entries.reduce((sum, e) => sum + fromDb(e.credit) - fromDb(e.debit), 0n);
 }

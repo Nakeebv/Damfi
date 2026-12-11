@@ -70,7 +70,7 @@ No foundational dependency was upgraded. Next 16, React 19 and Tailwind 4 were a
 - **One toast system:** Sonner.
 - **One QR implementation:** `qrcode` server-side.
 - **No duplicated packages:** `npm ls --depth=0` resolves a single version of each dependency.
-- **No provider SDK:** the Noah client is a small signed `fetch` wrapper; there is no competing SDK.
+- **One Circle integration:** a small documented REST client; no competing or duplicate Circle SDK is installed.
 
 ## 5. Compatibility evidence
 
@@ -85,4 +85,4 @@ No foundational dependency was upgraded. Next 16, React 19 and Tailwind 4 were a
 1. `shadcn` is a runtime dependency solely for `shadcn/tailwind.css`. If dependency size becomes a concern, vendor that stylesheet at build time and move the package to devDependencies.
 2. `radix-ui` is the monolithic package rather than per-primitive packages. This is the current shadcn v4 default; it avoids version skew between primitives.
 3. The in-process rate limiter is per-instance. A multi-instance deployment needs a shared store (Redis) — documented in the architecture file.
-4. Provider contracts (Noah) are unverified without credentials; see the final report's BLOCKED items.
+4. Circle contracts are unverified without credentials; see the capability matrix and acceptance report.

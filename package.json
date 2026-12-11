@@ -7,6 +7,10 @@
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:unit": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration",
+    "verify:circle": "vitest run tests/unit tests/integration",
     "brand:assets": "node scripts/generate-brand-assets.mjs",
     "test:e2e": "playwright test",
     "db:generate": "drizzle-kit generate",
@@ -15,16 +19,12 @@
     "preview": "next start -p 4311",
     "verify:integrity": "node scripts/verify-integrity.mjs",
     "verify:env": "node scripts/verify-env.mjs",
-    "verify:sandbox": "node scripts/verify-sandbox.mjs",
-    "verify:webhooks": "node scripts/verify-webhooks.mjs",
-    "verify:ledger": "node scripts/verify-double-entry.mjs",
     "verify:security": "node scripts/verify-security.mjs",
+    "verify:ledger": "node scripts/verify-double-entry.mjs",
     "verify:lifecycle": "node scripts/verify-lifecycle.mjs",
     "verify:precision": "node scripts/verify-precision.mjs",
-    "verify:workflow": "node scripts/verify-workflow-readiness.mjs",
     "verify:send": "node scripts/verify-send-separation.mjs",
     "ledger:reconstruct": "node scripts/reconstruct-double-entry.mjs",
-    "sandbox:fund": "node scripts/sandbox-fund-test-account.mjs",
     "capture:screenshots": "node scripts/capture-screenshots.mjs"
   },
   "dependencies": {
@@ -61,6 +61,7 @@
     "eslint-config-next": "16.4.6",
     "postcss": "8.5.23",
     "tailwindcss": "4.1.17",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vitest": "^5.1.2"
   }
 }

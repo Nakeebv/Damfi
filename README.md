@@ -1,76 +1,75 @@
 # DamFi — Your money. Your world.
 
-A global financial application for receiving USD and EUR, holding digital assets, sending money across borders and
-settling to local rails. **DamFi is a product of Damcospace.**
+A global financial application for holding digital dollars, sending money across borders and settling to local rails.
+**DamFi is a product of Damcospace.**
 
 - **Stack:** Next.js (App Router) · React 19 · TypeScript · Tailwind CSS v4 · PostgreSQL + Drizzle
-- **Payments partner:** [Noah Business API](https://docs.noah.com) — KYC, virtual bank accounts, payouts, withdrawals,
-  signed webhooks. Sandbox and production are isolated by server-side configuration.
-- **Apps:** Web + installable PWA (Android/iOS home screen), with store packaging documented internally.
+- **Crypto infrastructure:** [Circle Wallets](https://developers.circle.com/wallets) — developer-controlled wallets,
+  per-customer deposit addresses, on-chain USDC transactions, signed v2 webhooks. Circle Mint is integrated for
+  business-level funding only; CPN and CCTP are documented but not enabled.
+- **Ledger:** DamFi double-entry ledger (PostgreSQL). Circle is the provider source of truth for on-chain execution;
+  DamFi is the source of truth for customer balances.
+- **Apps:** Web + installable PWA (Android/iOS home screen).
 - **Design system:** **"Forest Ledger"** — warm-paper canvas, deep forest identity, bone CTAs, IBM Plex Serif /
   Manrope / Plex Mono. Living guide at `/design` for allowlisted developers.
 
 ## Run
 
 ```bash
-cp .env.example .env       # set DATABASE_URL; add Noah sandbox keys for provider work
+cp .env.example .env       # set DATABASE_URL; add Circle testnet credentials for provider work
 npm install
-npm run db:generate        # emit SQL from src/db/schema.ts
-npm run db:migrate         # apply it
+npm run db:migrate         # apply the additive Circle migration
 npm run dev
 ```
 
-Open `http://localhost:3000`. If port 3000 is occupied by another local app, use `npm run dev -- -p 4310`.
+Open `http://localhost:3000`. If port 3000 is occupied, use `npm run dev -- -p 4310`.
 
 ### Provider availability is honest
 
-Without a configured Noah key, provider-backed operations — receiving accounts, payouts, identity verification and
-on-chain withdrawals — are **unavailable and shown as unavailable**. No balance, transaction, account number or exchange
-rate is fabricated, and a new account starts at zero. Conversion and bill payments are not offered; their routes return
-`501`.
+Without valid Circle credentials **and** `CIRCLE_WALLETS_ENABLED=true`, crypto operations are unavailable and shown as
+unavailable. No balance, address, transaction, account number or exchange rate is fabricated, and a new account starts at
+zero.
 
-Market prices are indicative reference data only. They never settle a balance.
+- **USDC receive** returns a real Circle address per network.
+- **USDC withdraw** reserves the balance, requires admin review, then submits a Circle transaction.
+- **USD/EUR bank receiving, bank payouts, hosted KYC, conversion and bills** are unavailable. Circle Wallets does not
+  provide customer bank accounts; Circle Mint is a business treasury product; CPN access is not enabled.
+- **Internal DamFi transfers** are unchanged and never call Circle.
+- Market prices are indicative display data and never settle a balance.
 
-### Sandbox and production
+### Circle environments
 
-Provider environment selection is server-controlled and validated at startup. Sandbox credentials cannot be sent to
-production hosts (or the reverse), and there is no silent fallback. See
-[provider environments and sandbox testing](docs/provider-environment.md) for the verified provider contract,
-variables, setup steps and current test status.
-
-The short version:
+Circle environment selection is server-controlled and validated at startup. Testnet keys (`TEST_API_KEY:`) and mainnet keys
+(`LIVE_API_KEY:`) cannot be mixed, and there is no silent fallback. See
+[authentication and configuration](docs/circle/authentication-and-configuration.md) and the
+[capability matrix](docs/circle/official-product-capability-matrix.md).
 
 ```bash
-npm run verify:env        # offline isolation checks, no credentials required
-npm run verify:sandbox    # read-only sandbox calls; refuses production
-npm run verify:webhooks   # local ES384 webhook signature, dedup and ledger test
-npm run verify:ledger      # double-entry invariants, balance reconciliation and rejection test
-npm run verify:security    # HTTP auth, CSRF, webhook, header, cache and rate-limit boundaries
-npm run verify:lifecycle   # rolled-back reserve/settle/release ledger lifecycle test
-npm run verify:precision   # ledger decimal-scale and 18-decimal asset precision check
-npm run verify:workflow    # expired quote rejection and workflow list secret-leak check
-npm run verify:send        # internal Send separation, no-quote/no-Noah checks and no-write regression
-npm run sandbox:fund       # dry run; --confirm posts the authorized USD 8,750.35 test funding (sandbox only)
+npm run verify:env        # offline credential/environment isolation checks
+npm run test:unit         # decimal, catalogue, client, entity secret, webhook tests
+TEST_DATABASE_URL=postgresql://…/damfi_circle_test npm run test:integration
+npm run verify:ledger     # double-entry invariants and balance reconciliation
+npm run verify:security   # HTTP auth, CSRF, webhook, header, cache and rate-limit boundaries
+npm run verify:send       # internal Send separation and no provider call
 ```
 
 The ledger uses append-only journals; the database rejects an unbalanced journal at commit. The admin ledger view is at
-/admin/ledger (admin allowlist only).
+`/admin/ledger` (admin allowlist only).
 
-The sandbox funding command refuses production, requires an explicit flag plus --confirm, and is idempotent. It writes
-an auditable INTERNAL_SANDBOX_TEST_FUNDING ledger entry, never a Noah deposit.
+### What has and has not been verified
 
-With a sandbox key configured, `verify:sandbox` performs real read-only requests (auth, balances, countries,
-customers, virtual accounts, transactions, error contract). **Do not run `verify:integrity` while a live provider key
-is configured**: it expects provider-backed operations to be unavailable, and some of its checks would hit provider
-capability paths. Unset `NOAH_API_KEY` first. Screenshots in `docs/screenshots/` were captured in the zero-provider
-configuration; with a sandbox key, verification and receiving CTAs become available but no balance is invented.
+- **Verified:** exact decimal arithmetic, Circle request shape, entity-secret encryption, ECDSA-SHA256 webhook
+  verification, deposit/withdrawal ledger accounting (isolated PostgreSQL + mocked Circle transport), migration
+  preservation of historical rows, typecheck, lint and production build.
+- **Not verified:** any live Circle call. There are no Circle credentials or account approvals in this checkout. Wallet
+  creation, address generation, transaction submission, webhook delivery, Gas Station, Mint and CPN are untested against
+  Circle. Do not claim production readiness.
 
 ### Internal engineering surfaces
 
-`/docs` (architecture, routes, environments, webhook contract, ledger rules, go-live checklist) and `/design`
-(living style guide) are internal surfaces, not customer navigation. In a deployed environment they require a signed-in
-account listed in `DAMFI_INTERNAL_EMAILS`; without that allowlist they are available only in development. Both are
-excluded from search indexes.
+`/docs` (architecture, routes, Circle contracts, ledger rules, go-live checklist) and `/design` (living style guide) are
+internal. In a deployed environment they require a signed-in account listed in `DAMFI_INTERNAL_EMAILS`; without that
+allowlist they are development-only. Both are excluded from search indexes.
 
 ## Verify
 
@@ -78,61 +77,42 @@ excluded from search indexes.
 npm run typecheck
 npm run lint
 npm run build
+npm run test:unit
 npm run preview            # http://127.0.0.1:4311
 npm run check:preview      # CSS + fonts are served (guards stale build)
-npm run test:e2e           # Playwright: brand, content, PWA, responsive, a11y (light + dark), navigation
-npm run verify:integrity   # runtime ledger and capability checks
+npm run test:e2e           # Playwright: brand, content, PWA, responsive, a11y, navigation
 ```
 
-The E2E suite starts its own production server on port 4312, creates a test customer through the public API, and does
-not require seeded financial data. Screenshots are captured with:
-
-```bash
-DAMFI_INTERNAL_EMAILS=ada@damfi.test npm run start -- -p 4312
-npm run capture:screenshots   # docs/screenshots: 1440 / 1280 / 768 / 390 / 360, light and dark
-```
+The E2E suite starts its own production server and creates a test customer through the public API. It does not require
+seeded financial data or provider credentials.
 
 ## Documentation
 
 Current reference:
 
+- [Circle documentation index](docs/circle/README.md)
+- [Official Circle product research](docs/circle/official-product-research.md)
+- [Circle capability and eligibility matrix](docs/circle/official-product-capability-matrix.md)
+- [Circle architecture](docs/circle/architecture.md)
+- [Deposit lifecycle](docs/circle/deposit-lifecycle.md)
+- [Withdrawal lifecycle](docs/circle/withdrawal-lifecycle.md)
+- [Webhook processing](docs/circle/webhook-processing.md)
+- [Ledger integration](docs/circle/ledger-integration.md)
+- [Database changes](docs/circle/database-changes.md)
+- [API routes](docs/circle/api-routes.md)
+- [Admin operations](docs/circle/admin-operations.md)
+- [Testing](docs/circle/testing.md)
+- [Security](docs/circle/security.md)
+- [Production activation](docs/circle/production-activation.md)
+- [Rollback and recovery](docs/circle/rollback-and-recovery.md)
+- [Legacy provider removal](docs/circle/legacy-provider-removal.md)
 - [Design system — Forest Ledger](docs/design-system.md)
 - [Frontend architecture](docs/frontend-architecture.md)
-- [Provider environments and sandbox testing](docs/provider-environment.md)
-- [Release readiness report](docs/release-readiness-report.md)
-- [Banking implementation and reliability report](docs/banking-implementation-report.md)
-- [Banking API inventory](docs/banking-api-inventory.md)
-- [Noah documentation coverage](docs/noah-documentation-coverage.md)
-- [Noah OpenAPI inventory](docs/noah-openapi-inventory.md)
-- [Noah implementation gap analysis](docs/noah-implementation-gap-analysis.md)
-- [Noah capability matrix](docs/noah-capability-matrix.md)
-- [Send flow correction](docs/send-flow-correction.md)
-- [Pre-funding readiness report](docs/prefunding-readiness-report.md)
-- [Crypto portfolio report](docs/crypto-portfolio-report.md)
-- [Conversion workflow report](docs/conversion-workflow-report.md)
 - [Architecture and scalability](docs/architecture-and-scalability.md)
 - [Security review](docs/security-review.md)
-- [Banking test evidence](docs/banking-test-evidence.md)
-- [Double-entry accounting and migration repair](docs/double-entry-migration-report.md)
-- [Noah sandbox support package](docs/noah-support-package.md)
-- [Noah conversion, rails, pricing and administration report](docs/fintech-build-report.md)
-- [Noah integration milestone report](docs/noah-integration-report.md)
-- [Sandbox end-to-end execution report](docs/sandbox-e2e-report.md)
-- [Redesign and sandbox report](docs/redesign-and-sandbox-report.md)
-- [Figma asset access](docs/figma-assets.md)
-
-Historical engineering notes (kept for provenance):
-
-- [Demo removal and production cleanup report](docs/final-report.md)
-- [Original visual directions](docs/visual-directions.md)
 - [Dependency report](docs/dependency-compatibility.md)
-- [Installation report](docs/installation-report.md)
-- [UI reference audit](docs/ui-reference-audit.md)
 - [Rebrand report](docs/rebrand.md)
-- [Root cause: unstyled preview](docs/root-cause-styling.md)
-- [Figma research](docs/figma-research.md)
 - [Native platforms](docs/native-platforms.md)
-- [Motion and 3D](docs/motion-and-3d.md)
 
 ## Key files
 
@@ -140,19 +120,21 @@ Historical engineering notes (kept for provenance):
 | --- | --- |
 | `src/lib/brand.ts` | Product name, tagline, attribution, contact addresses |
 | `src/app/globals.css` | Design tokens, typography, surfaces, motion |
-| `src/components/brand/` | Mark, tile, wordmark and lockup components |
-| `src/components/marketing/product-visual.tsx` | Original hero composition (no account data) |
 | `src/lib/capabilities.ts` | The only place that decides whether a money feature is available |
-| `src/lib/env.ts` | Server-side provider environment contract and startup validation |
-| `src/lib/internal-access.ts` | Authorization for `/docs` and `/design` |
-| `src/lib/noah.ts` | Partner client, request signing, typed endpoints |
-| `src/app/api/` | Route handlers (auth, wallet, transfers, payouts, webhooks) |
-| `src/app/api/webhooks/noah/route.ts` | Signature-verified, deduplicated settlement webhooks |
-| `src/db/schema.ts` | Ledger and account schema |
-| `scripts/generate-brand-assets.mjs` | Regenerates SVG/PNG brand assets (`npm run brand:assets`) |
+| `src/lib/circle/config.ts` | Circle environment, credentials and operator switches |
+| `src/lib/circle/client.ts` | Circle REST transport and error contract |
+| `src/lib/circle/wallets.ts` | Wallet set, customer/treasury wallets, balances |
+| `src/lib/circle/deposits.ts` | Authoritative inbound deposit processing |
+| `src/lib/circle/withdrawals.ts` | Reservation, approval, submission and settlement |
+| `src/lib/circle/webhooks.ts` | Signature verification and v2 envelope parsing |
+| `src/lib/circle/ledger.ts` | Balanced journals for Circle activity |
+| `src/lib/decimal.ts` | Exact financial arithmetic |
+| `src/db/schema.ts` | Ledger, account and Circle evidence schema |
+| `src/app/api/circle/` | Customer Circle routes |
+| `src/app/api/webhooks/circle/` | Verified Circle webhook receiver |
+| `src/app/admin/circle/` | Circle operations, withdrawals, webhooks, reconciliation, Mint |
 | `scripts/verify-env.mjs` | Environment isolation checks |
-| `scripts/verify-webhooks.mjs` | Local webhook cryptography and ledger test |
-| `scripts/capture-screenshots.mjs` | Canonical screenshot set |
+| `scripts/generate-brand-assets.mjs` | Regenerates SVG/PNG brand assets (`npm run brand:assets`) |
 
 ## Brand assets
 
@@ -160,5 +142,5 @@ Historical engineering notes (kept for provenance):
 touch icon and Open Graph image. They are generated from one geometry source; edit `scripts/generate-brand-assets.mjs`
 and run `npm run brand:assets`.
 
-> DamFi is a financial technology product, not a bank. Receiving accounts, payouts and identity verification are
-> provided by licensed partners. Availability depends on your country and completed verification.
+> DamFi is a financial technology product, not a bank. Circle provides the crypto wallet and on-chain execution
+> infrastructure. Availability depends on your country, verification and the deployed provider configuration.

@@ -10,7 +10,7 @@
 | Primitives | Radix UI via shadcn/ui (`radix-nova` base) |
 | Forms | react-hook-form + zod (client and server schemas shared) |
 | Data | PostgreSQL 18 + Drizzle ORM 0.45 |
-| Payments | Noah Business API (server-only, signed) |
+| Crypto provider | Circle Wallets and Circle Mint (server-only REST) |
 | Testing | Playwright 1.65 + axe-core 4.14 |
 | PWA | Web manifest, service worker, maskable icons |
 
@@ -58,7 +58,7 @@
 | POST | `/api/transfers/internal` | Atomic ledger transfer between customers |
 | POST | `/api/swap` | **501** — conversion is not offered |
 | POST | `/api/bills` | **501** — bill payments are not offered |
-| POST | `/api/webhooks/noah` | Signature-verified, deduplicated provider events |
+| POST | `/api/webhooks/circle` | Signature-verified, deduplicated Circle v2 events |
 | GET | `/api/health` | Database liveness |
 
 ## 5. Data model
@@ -87,33 +87,37 @@
 - Passwords: Node `scrypt` with a random salt; comparison with `timingSafeEqual`.
 - Sessions: 32 random bytes, stored as SHA-256; httpOnly, SameSite=Lax, Secure behind HTTPS, 30 days.
 - CSRF: same-origin check on state-changing routes plus SameSite cookies.
-- Rate limiting: in-process buckets on login/signup (10/5 min, 5/10 min). A shared store is required for multi-instance deployment.
+- Rate limiting: PostgreSQL fixed-window buckets shared across instances.
 - Authorization: every query is scoped to the session customer; customer IDs are never accepted from request bodies.
-- Provider secrets stay server-side; no `NOAH_*` value is exposed through `NEXT_PUBLIC_*`.
+- Provider secrets stay server-side; no `CIRCLE_*` value is exposed through `NEXT_PUBLIC_*`.
 - Provider errors are logged server-side and returned to customers as a generic failure; raw provider wording never reaches the browser.
 - Internal `/docs` and `/design` surfaces require a signed-in email in `DAMFI_INTERNAL_EMAILS` in deployed environments.
 - Provider errors are normalised; raw provider payloads are not returned to the browser.
-- Webhooks verify ECDSA/SHA-384 and deduplicate by deterministic event identity.
+- Webhooks verify Circle ECDSA-SHA256 over the raw body and deduplicate by `notificationId`.
 
 ## 8. Capability gating
 
 `src/lib/capabilities.ts` is the single decision point:
 
-- receiving / payouts / withdrawals / KYC require `NOAH_API_KEY`;
-- conversion and bills are always false; no execution adapter exists;
-- provider-backed capabilities are false without `NOAH_API_KEY`.
+- deposits and withdrawals require `CIRCLE_WALLETS_ENABLED` plus valid Circle credentials;
+- fiat receiving, payouts, hosted KYC, conversion and bills are always false;
+- no provider-backed capability is true without an explicit operator switch.
 
 The UI renders from this matrix. Unavailable capabilities show a plain unavailable state, never a simulated success. This is the core integrity rule of the product.
 
-## 9. Provider boundary (Noah)
+## 9. Provider boundary (Circle)
 
-- Base URLs: test `api.sandbox.noah.com/v1`, production `api.noah.com/v1` (`NOAH_ENV`).
-- Auth: `X-Api-Key`; optional/required ES384/ES256 `Api-Signature` JWT with method, path, query and body hash.
-- Test asset and network names are mapped centrally (`USDC_TEST`, `BaseTestSepolia`, etc.) when `NOAH_ENV` is not production.
-- Receive: virtual account workflow; deposits convert to the settlement asset.
-- Payouts: countries → channels → form schema → prepare (FormSessionID) → sell.
-- Webhooks: Customer, FiatDeposit, Transaction.
-- Contracts are implemented against the published docs; live verification is **BLOCKED** without credentials.
+- Wallets API host: `https://api.circle.com` for both testnet and mainnet; the key prefix selects the environment.
+- Auth: `Authorization: Bearer PREFIX:ID:SECRET`; entity-secret ciphertext is re-encrypted per mutating request.
+- Wallet sets group customer wallets; EVM wallets in a set share an address across EVM chains. Solana uses a separate address.
+- Deposits: the customer receives a Circle-generated address per network; a verified v2 webhook triggers an authoritative
+  `GET /v1/w3s/transactions/{id}` read before any credit.
+- Withdrawals: DamFi reserves funds, reviews, then submits `POST /v1/w3s/developer/transactions/transfer`; Circle's terminal
+  state settles or releases the reservation.
+- Webhooks: `transactions.inbound` and `transactions.outbound`, verified with ECDSA-SHA256 and `X-Circle-Key-Id`.
+- Circles Mint is a business treasury product; its balances and wire instructions are never customer balances.
+- CPN fiat payouts are unavailable until participation is approved.
+- Contracts are implemented against Circle's published OpenAPI; live verification is **BLOCKED** without account credentials.
 
 ## 10. Design system integration
 
@@ -140,8 +144,7 @@ npm run lint
 npm run build
 npm run test:e2e        # desktop + 390px mobile
 npm run verify:env      # offline environment isolation
-npm run verify:webhooks # local ES384 webhook signature + ledger
-npm run verify:sandbox  # read-only sandbox calls (needs credentials)
+npm run verify:circle   # mocked Circle transport, webhook and ledger tests
 ```
 
 The Playwright suite covers branding/metadata/PWA, customer-facing demo terminology, navigation interactions (sidebar,
@@ -152,8 +155,8 @@ Screenshots are captured by `npm run capture:screenshots`.
 ## 12. Deployment notes
 
 - Required: `DATABASE_URL`, `APP_URL`, `COOKIE_SECURE=true` behind HTTPS.
-- Provider mode: `NOAH_API_KEY`, `NOAH_ENV=production`, `NOAH_SIGNING_PRIVATE_KEY`, `NOAH_SETTLEMENT_ADDRESS`.
-  Sandbox and production isolation, variables and test status are documented in `docs/provider-environment.md`.
+- Circle mode: `CIRCLE_ENV`, `CIRCLE_API_KEY`, `CIRCLE_ENTITY_SECRET`, `CIRCLE_WALLETS_ENABLED`.
+  Environment isolation and credentials are documented in `docs/circle/authentication-and-configuration.md`.
 - Run migrations with `npm run db:generate && npm run db:migrate`.
 - Multi-instance: replace the in-process limiter with a shared store and move rate-limit counters off local memory.
 - Observability: `/api/health` for liveness; webhook event table for reconciliation.
@@ -163,7 +166,7 @@ Screenshots are captured by `npm run capture:screenshots`.
 - No email provider: password recovery and email verification are unavailable; the login page directs customers to support.
 - No 2FA/authenticator enrolment.
 - No conversion or bill-payment provider.
-- No live Noah credentials, so provider contracts are implemented but unverified in this environment.
+- No live Circle credentials, so provider contracts are implemented and mock-tested but unverified in this environment.
 - The local dev HMR socket is blocked by the environment proxy; verification uses the production build.
 - No native iOS or Android project exists; see `docs/native-platforms.md`. Native delivery is BLOCKED, not replaced by the PWA.
 - Full Figma frame trees were not accessible without an authenticated session; see `docs/figma-research.md`.

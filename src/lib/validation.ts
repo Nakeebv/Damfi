@@ -52,3 +52,19 @@ export const payoutSchema = z
 export function firstIssue(error: z.ZodError) {
   return error.issues[0]?.message ?? "Check the details you entered";
 }
+
+/** Circle USDC withdrawal request. Amounts are exact decimal strings, never floats. */
+export const circleWithdrawalSchema = z.object({
+  asset: z.literal("USDC"),
+  network: z.string().trim().min(1, "Choose a network").max(40),
+  address: z.string().trim().min(10, "Enter a destination address").max(160),
+  amount: z
+    .string()
+    .trim()
+    .regex(/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/, "Enter a USDC amount with at most 6 decimal places")
+    .refine((value) => Number(value) > 0, "Enter an amount greater than zero"),
+});
+
+export const circleDepositAddressSchema = z.object({
+  network: z.string().trim().min(1, "Choose a network").max(40),
+});

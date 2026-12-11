@@ -25,8 +25,10 @@ export const users = pgTable(
     country: text("country").notNull().default("US"),
     // unverified | pending | verified | declined
     kycStatus: text("kyc_status").notNull().default("unverified"),
-    // Noah CustomerID (we use the user's uuid) once the customer exists in Noah.
-    // Unique when present: one DamFi customer maps to at most one provider customer.
+    // LEGACY (audit only): Noah customer reference from the retired integration.
+    // No active code reads or writes this column. Retained so historical KYC
+    // provenance is not destroyed. Circle Wallets do not use a provider customer
+    // record; ownership is tracked in circle_wallets.
     noahCustomerId: text("noah_customer_id"),
     // Hosted KYC session audit. Only a SHA-256 fingerprint of the bearer session
     // token is stored — never the hosted URL or a document.
@@ -79,8 +81,15 @@ export const transactions = pgTable(
     status: text("status").notNull().default("completed"),
     title: text("title").notNull(),
     counterparty: text("counterparty"),
-    // Noah object id (FiatDeposit.ID or Transaction.ID) for reconciliation
+    // LEGACY (audit only): Noah object id (FiatDeposit.ID or Transaction.ID).
+    // Retained for historical reconciliation evidence. New Circle references
+    // live in transactions.circle_ref and circle_transactions.
     noahRef: text("noah_ref").unique(),
+    // Active provider reference. Only "circle" rows can be created by the
+    // current application; historical rows are marked "noah" by migration 0008.
+    provider: text("provider"),
+    // Circle transaction id (UUID) for traceability. Unique when present.
+    circleRef: text("circle_ref"),
     // Client/operator idempotency key. Unique when present so a retried transfer
     // or funding operation can never post a second ledger entry.
     idempotencyKey: text("idempotency_key"),
@@ -92,6 +101,10 @@ export const transactions = pgTable(
     uniqueIndex("transactions_idempotency_key_key")
       .on(t.idempotencyKey)
       .where(sql`${t.idempotencyKey} is not null`),
+    uniqueIndex("transactions_circle_ref_key")
+      .on(t.circleRef)
+      .where(sql`${t.circleRef} is not null`),
+    index("transactions_provider_idx").on(t.provider),
   ],
 );
 
@@ -110,7 +123,11 @@ export const virtualAccounts = pgTable(
     holderName: text("holder_name"),
     bankAddress: text("bank_address"),
     paymentMethodId: text("payment_method_id"),
+    // LEGACY (audit only): Noah virtual account id. No active code writes this.
     noahVirtualAccountId: text("noah_virtual_account_id"),
+    // Provider that issued this account. Historical rows are "noah"; no new
+    // customer bank accounts can be issued through Circle Wallets.
+    provider: text("provider").notNull().default("noah"),
     related: jsonb("related").$type<Record<string, unknown>[]>().notNull().default([]),
     demo: text("demo").notNull().default("false"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -292,4 +309,269 @@ export const adminAuditLogs = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("admin_audit_logs_created_idx").on(t.createdAt)],
+);
+
+/* -------------------------------------------------------------------------- */
+/* Circle infrastructure                                                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * One Circle wallet set per environment. A wallet set groups every customer
+ * wallet under the entity secret; it is an operational boundary, not a
+ * per-customer container.
+ */
+export const circleWalletSets = pgTable(
+  "circle_wallet_sets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    environment: text("environment").notNull(), // sandbox | production
+    circleWalletSetId: text("circle_wallet_set_id").notNull(),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("circle_wallet_sets_environment_key").on(t.environment),
+    uniqueIndex("circle_wallet_sets_circle_id_key").on(t.circleWalletSetId),
+  ],
+);
+
+/**
+ * A DamFi customer's Circle developer-controlled wallet on one blockchain.
+ *
+ * Ownership is resolved through this table — never from a webhook-supplied
+ * customer id. One DamFi user may have one wallet per supported blockchain;
+ * EVM wallets in the same wallet set can share an address across chains.
+ */
+export const circleWallets = pgTable(
+  "circle_wallets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Null for DamFi treasury wallets; customer wallets always carry an owner.
+    userId: uuid("user_id").references(() => users.id, { onDelete: "restrict" }),
+    purpose: text("purpose").notNull().default("customer"), // customer | treasury
+    walletSetId: uuid("wallet_set_id")
+      .notNull()
+      .references(() => circleWalletSets.id, { onDelete: "restrict" }),
+    circleWalletId: text("circle_wallet_id").notNull(),
+    circleWalletSetId: text("circle_wallet_set_id").notNull(),
+    blockchain: text("blockchain").notNull(),
+    address: text("address").notNull(),
+    accountType: text("account_type").notNull().default("EOA"),
+    custodyType: text("custody_type").notNull().default("DEVELOPER"),
+    state: text("state").notNull().default("LIVE"),
+    refId: text("ref_id"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("circle_wallets_circle_id_key").on(t.circleWalletId),
+    uniqueIndex("circle_wallets_user_blockchain_key")
+      .on(t.userId, t.blockchain)
+      .where(sql`${t.userId} is not null`),
+    uniqueIndex("circle_wallets_treasury_blockchain_key")
+      .on(t.blockchain)
+      .where(sql`${t.purpose} = 'treasury'`),
+    index("circle_wallets_address_idx").on(t.address),
+  ],
+);
+
+/**
+ * Provider-side Circle transactions observed through the API or a verified
+ * webhook. This table is evidence, not the customer ledger.
+ */
+export const circleTransactions = pgTable(
+  "circle_transactions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Null only for treasury-wallet activity, which is never a customer balance.
+    userId: uuid("user_id").references(() => users.id, { onDelete: "restrict" }),
+    walletId: uuid("wallet_id")
+      .notNull()
+      .references(() => circleWallets.id, { onDelete: "restrict" }),
+    circleTransactionId: text("circle_transaction_id").notNull(),
+    transactionType: text("transaction_type"), // INBOUND | OUTBOUND
+    state: text("state").notNull(),
+    blockchain: text("blockchain").notNull(),
+    tokenId: text("token_id"),
+    asset: text("asset").notNull(),
+    // Exact provider decimal string (USDC/EURC use 6 decimals).
+    amount: text("amount").notNull().default("0"),
+    destinationAddress: text("destination_address"),
+    sourceAddress: text("source_address"),
+    txHash: text("tx_hash"),
+    networkFee: text("network_fee"),
+    failureReason: text("failure_reason"),
+    // DamFi transaction created for this provider transaction, when one exists.
+    transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "restrict" }),
+    webhookEventId: text("webhook_event_id"),
+    raw: jsonb("raw").$type<Record<string, unknown>>().notNull().default({}),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull().defaultNow(),
+    lastSyncedAt: timestamp("last_synced_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("circle_transactions_circle_id_key").on(t.circleTransactionId),
+    index("circle_transactions_user_idx").on(t.userId, t.firstSeenAt),
+    index("circle_transactions_state_idx").on(t.state),
+  ],
+);
+
+/**
+ * Customer withdrawal request and its approval / execution lifecycle.
+ *
+ * Funds are reserved in the DamFi ledger when the request is accepted and are
+ * only recognised as settled after Circle reports a terminal success. A Circle
+ * API submission is never a completed withdrawal.
+ */
+export const withdrawalRequests = pgTable(
+  "withdrawal_requests",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "restrict" }),
+    asset: text("asset").notNull(),
+    network: text("network").notNull(),
+    blockchain: text("blockchain").notNull(),
+    destinationAddress: text("destination_address").notNull(),
+    amount: numeric("amount", { precision: 30, scale: 8 }).notNull(),
+    fee: numeric("fee", { precision: 30, scale: 8 }).notNull().default("0"),
+    total: numeric("total", { precision: 30, scale: 8 }).notNull(),
+    status: text("status").notNull().default("awaiting_approval"),
+    idempotencyKey: text("idempotency_key").unique(),
+    // DamFi wallet record, not a client-supplied Circle id.
+    circleWalletRecordId: uuid("circle_wallet_record_id").references(() => circleWallets.id, { onDelete: "restrict" }),
+    circleTransactionId: text("circle_transaction_id"),
+    requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
+    reviewedBy: text("reviewed_by"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    rejectionReason: text("rejection_reason"),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    failureCode: text("failure_code"),
+    failureDetail: text("failure_detail"),
+    metadata: jsonb("metadata").$type<Record<string, unknown>>().notNull().default({}),
+  },
+  (t) => [
+    index("withdrawal_requests_user_idx").on(t.userId, t.requestedAt),
+    index("withdrawal_requests_status_idx").on(t.status),
+    check(
+      "withdrawal_requests_status_check",
+      sql`${t.status} in ('awaiting_approval','approved','submitting','submitted','submission_uncertain','completed','failed','cancelled')`,
+    ),
+    check("withdrawal_requests_amount_positive", sql`${t.amount} > 0 AND ${t.fee} >= 0 AND ${t.total} = ${t.amount} + ${t.fee}`),
+  ],
+);
+
+/**
+ * Verified Circle webhook deliveries. The notification id is the idempotency
+ * key; the original signed body is retained as audit evidence.
+ */
+export const circleWebhookEvents = pgTable(
+  "circle_webhook_events",
+  {
+    notificationId: text("notification_id").primaryKey(),
+    subscriptionId: text("subscription_id"),
+    notificationType: text("notification_type").notNull(),
+    notificationVersion: integer("notification_version"),
+    notificationTimestamp: timestamp("notification_timestamp", { withTimezone: true }),
+    payload: jsonb("payload").notNull(),
+    signatureKeyId: text("signature_key_id"),
+    status: text("status").notNull().default("received"),
+    attempts: integer("attempts").notNull().default(0),
+    lastError: text("last_error"),
+    receivedAt: timestamp("received_at", { withTimezone: true }).notNull().defaultNow(),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    processedAt: timestamp("processed_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("circle_webhook_events_status_idx").on(t.status, t.receivedAt),
+    index("circle_webhook_events_type_idx").on(t.notificationType),
+    check(
+      "circle_webhook_events_status_check",
+      sql`${t.status} in ('received','verified','processing','processed','duplicate','ignored','failed')`,
+    ),
+  ],
+);
+
+/** Business-level Circle Mint bank accounts (wire funding). Never customer accounts. */
+export const circleMintBankAccounts = pgTable(
+  "circle_mint_bank_accounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    environment: text("environment").notNull(),
+    circleBankAccountId: text("circle_bank_account_id").notNull(),
+    type: text("type").notNull().default("wire"),
+    status: text("status").notNull(),
+    description: text("description"),
+    trackingRef: text("tracking_ref"),
+    currencies: jsonb("currencies").$type<string[]>().notNull().default([]),
+    instructions: jsonb("instructions").$type<Record<string, unknown> | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("circle_mint_bank_accounts_circle_id_key").on(t.circleBankAccountId),
+    index("circle_mint_bank_accounts_env_idx").on(t.environment),
+  ],
+);
+
+/**
+ * Business-level fiat receipts from Circle Mint. These are treasury receipts,
+ * not customer deposits. Allocation to a customer is an explicit, audited
+ * operation and unmatched receipts stay in the exception queue.
+ */
+export const circleMintDeposits = pgTable(
+  "circle_mint_deposits",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    environment: text("environment").notNull(),
+    circleDepositId: text("circle_deposit_id").notNull(),
+    amount: text("amount").notNull(),
+    currency: text("currency").notNull(),
+    status: text("status").notNull(),
+    bankAccountId: text("bank_account_id"),
+    senderName: text("sender_name"),
+    trackingRef: text("tracking_ref"),
+    customerExternalRef: text("customer_external_ref"),
+    allocationStatus: text("allocation_status").notNull().default("unmatched"),
+    allocatedUserId: uuid("allocated_user_id").references(() => users.id, { onDelete: "restrict" }),
+    journalId: uuid("journal_id").references(() => journals.id, { onDelete: "restrict" }),
+    transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "restrict" }),
+    raw: jsonb("raw").$type<Record<string, unknown>>().notNull().default({}),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("circle_mint_deposits_circle_id_key").on(t.circleDepositId),
+    index("circle_mint_deposits_allocation_idx").on(t.allocationStatus, t.createdAt),
+    check(
+      "circle_mint_deposits_allocation_check",
+      sql`${t.allocationStatus} in ('unmatched','allocated','ignored')`,
+    ),
+  ],
+);
+
+/** Reconciliation findings. Nothing is auto-resolved into a customer balance. */
+export const circleReconciliationIssues = pgTable(
+  "circle_reconciliation_issues",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    environment: text("environment").notNull(),
+    kind: text("kind").notNull(),
+    severity: text("severity").notNull().default("medium"),
+    entityType: text("entity_type").notNull(),
+    entityId: text("entity_id"),
+    providerRef: text("provider_ref"),
+    detail: text("detail").notNull(),
+    status: text("status").notNull().default("open"),
+    detectedAt: timestamp("detected_at", { withTimezone: true }).notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    resolvedBy: text("resolved_by"),
+  },
+  (t) => [
+    index("circle_reconciliation_issues_status_idx").on(t.status, t.detectedAt),
+    check("circle_reconciliation_issues_status_check", sql`${t.status} in ('open','resolved','ignored')`),
+  ],
 );

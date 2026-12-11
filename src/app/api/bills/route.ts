@@ -6,7 +6,7 @@ import { UNAVAILABLE_MESSAGE } from "@/lib/capabilities";
 /**
  * POST /api/bills
  *
- * Noah does not settle bills. No biller is exposed and no balance is debited
+ * No biller is integrated and no balance is debited
  * until a bill-payment adapter is configured and can return an authoritative
  * settlement reference. A provider adapter can be added behind this route
  * without changing the client contract.

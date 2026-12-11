@@ -17,13 +17,24 @@ let failed = 0;
 const check = (name, ok, detail = "") => { console.log((ok ? "PASS" : "FAIL") + "  " + name + (detail ? " — " + detail : "")); if (!ok) failed++; };
 
 const internalSource = fs.readFileSync("src/app/api/transfers/internal/route.ts", "utf8");
-const forbidden = ["noah", "Noah", "prepare", "FormSession", "SignedQuote", "quote", "Quote", "payouts/prepare"];
+const forbidden = ["circle/", "Circle", "prepare", "FormSession", "SignedQuote", "quote", "Quote", "payouts/prepare"];
 const leaked = forbidden.filter((term) => internalSource.includes(term));
-check("internal transfer route contains no Noah/quote/prepare dependency", leaked.length === 0, leaked.join(", ") || "clean");
+check("internal transfer route contains no provider/quote/prepare dependency", leaked.length === 0, leaked.join(", ") || "clean");
 
 const db = new pg.Client({ connectionString: process.env.DATABASE_URL });
 await db.connect();
 const before = (await db.query("select (select count(*) from transactions) t, (select count(*) from journals) j, (select count(*) from balances) b")).rows[0];
+const testUser = (await db.query("select id from users where email=$1", [EMAIL])).rows[0];
+const originalRow = testUser
+  ? (await db.query("select amount from balances where user_id=$1 and asset='USD'", [testUser.id])).rows[0]
+  : undefined;
+const originalBalance = originalRow?.amount ?? "0";
+if (testUser) {
+  await db.query(
+    "insert into balances (user_id, asset, amount) values ($1, 'USD', 10) on conflict (user_id, asset) do update set amount = 10",
+    [testUser.id],
+  );
+}
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 1000 }, reducedMotion: "reduce" });
@@ -53,15 +64,22 @@ try {
 
   await page.goto(BASE + "/app/send/bank", { waitUntil: "networkidle" });
   const bankText = await page.locator("body").innerText();
-  check("bank payout is a separate route", /Bank payout/i.test(bankText) && /Review payout/i.test(bankText), "separate");
+  check("bank payout is a separate route with an accurate unavailable state", /Bank payout/i.test(bankText) && /aren't available|not available/i.test(bankText), "separate");
   await page.screenshot({ path: "docs/screenshots-send/bank-payout.png", fullPage: true });
 
   await page.goto(BASE + "/app/send/onchain", { waitUntil: "networkidle" });
   const chainText = await page.locator("body").innerText();
-  check("on-chain withdrawal is a separate route", /Withdraw crypto/i.test(chainText), "separate");
+  check("USDC withdrawal is a separate route", /Withdraw USDC/i.test(chainText), "separate");
   await page.screenshot({ path: "docs/screenshots-send/onchain-withdraw.png", fullPage: true });
 } finally {
   await browser.close();
+  if (testUser) {
+    if (originalRow) {
+      await db.query("update balances set amount=$2 where user_id=$1 and asset='USD'", [testUser.id, originalBalance]);
+    } else {
+      await db.query("delete from balances where user_id=$1 and asset='USD'", [testUser.id]);
+    }
+  }
 }
 
 const api = await request.newContext({ baseURL: BASE });

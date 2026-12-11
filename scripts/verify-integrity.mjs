@@ -60,10 +60,8 @@ try {
 
   // Provider-backed operations are refused, not simulated.
   const gated = [
-    ["receiving accounts", "/api/receive/accounts", { currency: "USD" }],
-    ["identity verification", "/api/kyc", {}],
-    ["payouts", "/api/payouts", { country: "NG", currency: "NGN", fiatAmount: 1000 }],
-    ["on-chain withdrawal", "/api/transfers/crypto", { asset: "USDC", network: "Base", address: "0x1234567890abcdef1234567890abcdef12345678", amount: 1 }],
+    ["USDC deposit address", "/api/circle/deposit-address", { network: "Base" }],
+    ["USDC withdrawal", "/api/circle/withdrawals", { asset: "USDC", network: "Base", address: "0x1234567890abcdef1234567890abcdef12345678", amount: "1" }],
     ["conversion", "/api/swap", {}],
     ["bill payments", "/api/bills", {}],
   ];
@@ -72,12 +70,12 @@ try {
     const body = await response.text();
     const status = response.status();
     const refused = status === 501 || status === 503;
-    const leaked = /NOAH_|NOAH_API_KEY|not configured|ENOENT|ECONNREFUSED/i.test(body);
+    const leaked = /CIRCLE_API_KEY|CIRCLE_ENTITY_SECRET|CIRCLE_MINT_API_KEY|not configured|ENOENT|ECONNREFUSED/i.test(body);
     stage(`${name} stays unavailable`, refused && !leaked, `HTTP ${status}`);
   }
 
   // Webhooks require a signature.
-  const webhook = await anon.post("/api/webhooks/noah", {
+  const webhook = await anon.post("/api/webhooks/circle", {
     data: { EventType: "FiatDeposit", Data: { ID: marker } },
     headers: { "content-type": "application/json" },
   });

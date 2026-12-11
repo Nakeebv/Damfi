@@ -5,14 +5,14 @@ import { Logo } from "@/components/brand/logo";
 
 const NAV = [
   ["/admin", "Overview"],
+  ["/admin/circle", "Circle operations"],
+  ["/admin/circle/withdrawals", "Withdrawals"],
+  ["/admin/circle/webhooks", "Webhooks"],
+  ["/admin/circle/reconciliation", "Reconciliation"],
+  ["/admin/circle/mint", "Circle Mint"],
   ["/admin/pricing", "Pricing & fees"],
-  ["/admin/provider-costs", "Provider costs"],
   ["/admin/revenue", "Revenue"],
-  ["/admin/payment-channels", "Payment channels"],
-  ["/admin/provider-health", "Provider health"],
   ["/admin/ledger", "Ledger"],
-  ["/admin/workflows", "Crypto workflows"],
-  ["/admin/reconciliation", "Reconciliation"],
   ["/admin/audit", "Audit logs"],
 ] as const;
 
