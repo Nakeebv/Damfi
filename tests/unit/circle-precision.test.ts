@@ -8,7 +8,9 @@ import {
   circleAssetPrecision,
   circleNetworksForAsset,
   isDecimalAmountForAsset,
+  isEnabledCircleAsset,
   isLedgerCompatibleCircleAsset,
+  isSupportedCircleAsset,
 } from "@/lib/circle/catalog";
 
 describe("ledger precision compatibility", () => {
@@ -33,16 +35,28 @@ describe("ledger precision compatibility", () => {
     const precision = circleAssetPrecision("USDC");
     expect(precision).toMatchObject({
       supported: true,
+      enabled: true,
       decimals: 6,
       ledgerScale: LEDGER_DECIMAL_SCALE,
       compatible: true,
       reason: null,
     });
     expect(isLedgerCompatibleCircleAsset("USDC")).toBe(true);
-    expect(isLedgerCompatibleCircleAsset("EURC")).toBe(false);
+    expect(isLedgerCompatibleCircleAsset("EURC")).toBe(true);
     expect(isLedgerCompatibleCircleAsset("UNKNOWN")).toBe(false);
+    expect(isEnabledCircleAsset("USDC")).toBe(true);
+    expect(isEnabledCircleAsset("EURC")).toBe(false);
+    expect(isSupportedCircleAsset("USDC")).toBe(true);
+    expect(isSupportedCircleAsset("EURC")).toBe(false);
     expect(circleNetworksForAsset("USDC")).toHaveLength(6);
     expect(circleNetworksForAsset("EURC")).toHaveLength(0);
+    expect(circleAssetPrecision("EURC")).toMatchObject({
+      supported: true,
+      enabled: false,
+      decimals: 6,
+      compatible: true,
+      reason: "Asset is documented by Circle but not enabled for DamFi custody",
+    });
   });
 
   it("uses the same precision rule for customer amount validation", () => {

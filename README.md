@@ -95,6 +95,8 @@ Current reference:
 - [Circle documentation index](docs/circle/README.md)
 - [Pre-API readiness report](docs/circle/pre-api-readiness-report.md)
 - [Configuration reference](docs/circle/configuration-reference.md)
+- [Credential inventory](docs/circle/credential-inventory.md)
+- [Configuration reconciliation](docs/circle/configuration-reconciliation.md)
 - [Official Circle product research](docs/circle/official-product-research.md)
 - [Circle capability and eligibility matrix](docs/circle/official-product-capability-matrix.md)
 - [Circle architecture](docs/circle/architecture.md)

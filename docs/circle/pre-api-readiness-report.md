@@ -1,3 +1,13 @@
+> **Configuration recovery addendum (2026-12-11):** a testnet Wallets key was recovered from the current template working
+> tree, and a 64-hex Entity Secret, wallet-set UUID and `SAND_API_KEY:` Mint key were recovered from the old
+> `GlobalFinance/apps/api/.env`. They are stored only in the gitignored local `.env`; templates were scrubbed. Wallets
+> enablement, activation and external probes remain false. The Entity Secret/key pairing and wallet-set association are
+> unverified. See [credential-inventory.md](./credential-inventory.md) and
+> [configuration-reconciliation.md](./configuration-reconciliation.md). The no-API-call and no-funds-movement guarantees in
+> this report still hold. Current local readiness after recovery: **credentials present**, wallet-set id configured,
+> operator enablement and activation off, external verification not attempted, overall `CONFIGURATION_INCOMPLETE`.
+> Unit tests are now 51/51 (10 files); EURC is discovered but disabled.
+
 # Pre-API Circle readiness report
 
 **Date:** 2026-12-11
@@ -88,17 +98,19 @@ in `circle_wallets` with `purpose = 'treasury'`.
 
 ## 6. Capability matrix
 
-Authoritative matrix: [official-product-capability-matrix.md](./official-product-capability-matrix.md). Locally evaluated
-statuses in this checkout (27 capabilities):
+Authoritative matrix: [official-product-capability-matrix.md](./official-product-capability-matrix.md). Locally evaluated statuses in this checkout (28 capabilities after EURC discovery):
 
 | Status | Count | Examples |
 | --- | --- | --- |
-| `IMPLEMENTED` | 4 | Address validation, precision gate, emergency disable, internal transfers |
-| `IMPLEMENTED_NOT_CONFIGURED` | 11 | Wallet sets, customer/treasury wallets, balances, transfers, webhooks, reconciliation |
+| `IMPLEMENTED` | 7 | Entity secret, address validation, webhook verification/processing, precision, emergency disable, internal transfers |
+| `IMPLEMENTED_NOT_CONFIGURED` | 8 | Wallet sets/customer/treasury wallets, addresses, balances, transfers, transaction status, reconciliation |
 | `REQUIRES_CIRCLE_APPROVAL` | 7 | Gas Station, Mint balances/funding/allocation/redemption, CPN fiat/NGN |
-| `DOCUMENTED_NOT_IMPLEMENTED` | 1 | CCTP |
+| `DOCUMENTED_NOT_IMPLEMENTED` | 2 | CCTP, EURC custody |
 | `UNAVAILABLE` | 2 | Customer virtual accounts, customer conversion |
 | `NOT_APPLICABLE` | 2 | Signing APIs, recovery-file custody |
+
+The exact per-capability status is authoritative on `/admin/circle/capabilities`; after credential recovery the wallet
+capabilities remain not configured because enablement, treasury and approval are still absent.
 
 No capability is marked verified or operationally ready. External verification is `not_attempted` for every entry.
 
@@ -186,7 +198,7 @@ The old `verify-integrity` deleted all transactions/balances for shared test use
 | `npm run typecheck` | Pass |
 | `npm run lint` | Pass |
 | `npm run build` | Pass |
-| `npm run test:unit` | 47/47 pass (9 files) |
+| `npm run test:unit` | 51/51 pass (10 files) |
 | `npm run test:integration` (isolated DB) | 5/5 pass |
 | `npm run verify:env` | 22/22 pass |
 | `npm run verify:readiness` | 18/18 pass |
@@ -196,7 +208,7 @@ The old `verify-integrity` deleted all transactions/balances for shared test use
 | `npm run verify:lifecycle` | 8/8 pass |
 | `npm run verify:precision` | 4/4 pass |
 | `npm run verify:security` | 14/14 pass |
-| Playwright E2E (desktop + mobile, a11y, responsive, admin readiness) | 123/123 pass |
+| Playwright E2E (desktop + mobile, a11y, responsive, admin readiness) | 123/123 pass (re-run after recovery) |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 
 All Circle transport in tests is injected. No test contacts Circle. The readiness test substitutes a throwing `fetch` and
@@ -246,7 +258,7 @@ Gated or unverified items are recorded in the research document rather than gues
 
 ## 16. API and webhook activation blockers
 
-- No Circle credentials or registered entity secret.
+- No **verified/approved** Circle credentials. Recovered testnet key, Entity Secret, wallet-set id and Mint key are local-only and unverified; no recovery file was found.
 - No account-approval evidence; approval flags are false.
 - Activation flag is false; external probes are disabled.
 - No wallet set, customer wallet or treasury wallet exists.

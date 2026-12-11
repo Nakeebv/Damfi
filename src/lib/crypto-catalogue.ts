@@ -15,7 +15,7 @@ export type CryptoAsset = {
 };
 
 export const CRYPTO_ASSETS: CryptoAsset[] = (Object.keys(CIRCLE_ASSETS) as CircleAssetCode[])
-  .filter((code) => CIRCLE_ASSETS[code].ledgerCompatible)
+  .filter((code) => CIRCLE_ASSETS[code].ledgerCompatible && CIRCLE_ASSETS[code].enabled)
   .map((code) => {
     const asset = CIRCLE_ASSETS[code];
     return {

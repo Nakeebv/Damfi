@@ -26,7 +26,7 @@
 - `decimal.test.ts` — exact arithmetic, 6/8-decimal boundaries, percentage rounding.
 - `circle-catalog.test.ts` — chain codes, token ids per environment, network resolution, address/amount validation.
 - `circle-client.test.ts` — bearer header, request id, GET retry bound, POST no-retry, error mapping.
-- `entity-secret.test.ts` — RSA-OAEP SHA-256 decrypts to the exact 32 bytes; fresh ciphertext per call.
+- `entity-secret.test.ts` — validates 64-hex/32-byte format, delegates fresh ciphertexts to the official SDK seam, and refuses a test provider in production.
 - `circle-webhook.test.ts` — valid signature, tamper, wrong key, cached key, v2 envelope.
 - `circle-config.test.ts` — missing config, production activation/approval gates, Mint approval, environment mismatch,
   operational bounds, emergency/CPN metadata, secret redaction.
@@ -71,7 +71,7 @@ It never deletes rows from the application database. The shared `damfi` database
 | Claim | Evidence |
 | --- | --- |
 | REST request/auth/retry shape | Mocked transport |
-| Entity-secret encryption | Real RSA key pair + decrypt |
+| Entity-secret ciphertext | Official SDK integration; test-only provider seam; no ciphertext generated in this phase |
 | Webhook signature | Real EC P-256 sign/verify |
 | Deposit/withdrawal accounting | Real PostgreSQL, mocked Circle |
 | Readiness/no external calls | Pure evaluation + guard test |

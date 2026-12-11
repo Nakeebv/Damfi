@@ -62,6 +62,8 @@ columns are documented in [legacy-provider-removal.md](./legacy-provider-removal
 | Default webhook URL | `${APP_URL}/api/webhooks/circle` | Derived; overridable by `CIRCLE_WEBHOOK_ENDPOINT` |
 | Ledger decimal scale | `8` (`numeric(30,8)`) | `LEDGER_DECIMAL_SCALE` in `src/lib/decimal.ts` |
 | Supported networks | Base, Ethereum, Polygon PoS, Solana, Arbitrum, Optimism | `src/lib/circle/catalog.ts` |
+| EURC discovery | Token ids for Ethereum, Base and Solana; **disabled** for custody | `src/lib/circle/catalog.ts` |
+| Official Wallets SDK | `@circle-fin/developer-controlled-wallets` `10.8.1` | `package.json`; used for fresh entity-secret ciphertext |
 | USDC token ids and chain codes | Per environment | Circle token table; cached in `catalog.ts` |
 | Wallet account type | SCA on EVM, EOA on Solana | `src/lib/circle/wallets.ts` |
 | Required Circle tables | 8 tables from migration 0008 | `src/lib/circle/readiness.ts` |
@@ -89,7 +91,7 @@ columns are documented in [legacy-provider-removal.md](./legacy-provider-removal
 ## Credential handling and rotation
 
 - Credentials are read only by server modules. `publicCircleConfig()` exposes presence booleans, never values.
-- Entity-secret ciphertext is generated per mutation with RSA-OAEP SHA-256 and is never stored.
+- Entity-secret ciphertext is generated per mutation by the official Circle Wallets SDK (`@circle-fin/developer-controlled-wallets@10.8.1`) and is never stored.
 - Rotate the Wallets key/entity secret in the Circle Console and secret manager, then update
   `CIRCLE_CREDENTIALS_ROTATED_AT`. Rotating the entity secret invalidates the old recovery file; overwrite the stored
   recovery file immediately.

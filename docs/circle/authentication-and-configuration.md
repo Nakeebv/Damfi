@@ -40,13 +40,14 @@ Mint is a **separate account product**. Do not point it at a Wallets key and ass
 
 1. Generate a 32-byte secret and register it in the Circle Console.
 2. Store the recovery file offline, separately from the secret. It is the only reset mechanism.
-3. On every mutating request, fetch Circle's RSA public key once (cached) and encrypt the raw 32 bytes with RSA-OAEP using
-   SHA-256 for both the OAEP hash and MGF1.
-4. Base64-encode and send as `entitySecretCiphertext` in the body.
-5. Never reuse a ciphertext; it is single-use and reuse is rejected.
+3. On every mutating request, call the official
+   `@circle-fin/developer-controlled-wallets@10.8.1` `generateEntitySecretCiphertext` helper. It fetches Circle's public
+   key and returns a fresh RSA-OAEP/SHA-256 ciphertext, which is sent as `entitySecretCiphertext` in the body.
+4. Never reuse or cache a ciphertext; each is single-use.
+5. No ciphertext was generated during this pre-API phase.
 
-The implementation is in `src/lib/circle/entity-secret.ts`. Unit tests decrypt the ciphertext with a generated private key to
-prove the format.
+The integration is in `src/lib/circle/entity-secret.ts`. Production uses the SDK. Tests inject a ciphertext provider only
+when `NODE_ENV !== "production"`, so no test contacts Circle.
 
 ## Startup validation
 

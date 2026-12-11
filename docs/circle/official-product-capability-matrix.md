@@ -1,8 +1,8 @@
 ## Authoritative status (this checkout, pre-API readiness)
 
 The status values below are produced by `evaluateCircleReadiness()` in `src/lib/circle/readiness.ts` and rendered at
-`/admin/circle/capabilities`. The account has **no Circle credentials or approvals**, so no capability is externally
-verified. "Implemented" never means "connected".
+`/admin/circle/capabilities`. Recovered testnet credentials are present only in the gitignored local environment; the account still has **no verified
+approvals**, so no capability is externally verified. "Implemented" never means "connected".
 
 | Capability id | Status | Implemented | Configured | Approval dependency | Evidence |
 | --- | --- | --- | --- | --- | --- |
@@ -26,6 +26,7 @@ verified. "Implemented" never means "connected".
 | `cpn.fiat_payouts` | `REQUIRES_CIRCLE_APPROVAL` | No | No | CPN onboarding + routes | `cpn.md` |
 | `cpn.ngn_payouts` | `REQUIRES_CIRCLE_APPROVAL` | No | No | CPN Nigeria corridor | `cpn.md` |
 | `cctp` | `DOCUMENTED_NOT_IMPLEMENTED` | No | No | Permissionless contracts | `cctp-status.md` |
+| `assets.eurc` | `DOCUMENTED_NOT_IMPLEMENTED` | No | No | Separate custody verification | `supported-assets-and-networks.md` |
 | `conversion` | `UNAVAILABLE` | No | No | None | Mint FX is business-only |
 | `webhooks.verification` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Credentials + endpoint | `webhooks.ts`, unit test |
 | `webhooks.processing` | `IMPLEMENTED_NOT_CONFIGURED` | Yes | No | Credentials + endpoint + tables | `webhook-processor.ts`, integration |
@@ -41,7 +42,8 @@ The detailed product tables below add documented capabilities and account-specif
 **Last reviewed:** 2026-12-11
 **Evidence:** Circle's official documentation and OpenAPI specifications, recorded in
 [official-product-research.md](./official-product-research.md).
-**Account-specific status:** Damcospace has **no Circle credentials in this repository**. Nothing below is a claim that the
+**Account-specific status:** no Circle credential is committed to this repository. Recovered local testnet values remain
+unverified and unapproved. Nothing below is a claim that the
 account is approved for a product. "Implemented" means the code path exists and is tested against a mocked transport; "live
 verified" means it was exercised against Circle, which it was not.
 
@@ -132,7 +134,7 @@ would add an unused, risk-bearing contract-call surface. The capability is repor
 | Test host | `https://api.circle.com` | `https://api-sandbox.circle.com` |
 | Production host | `https://api.circle.com` | `https://api.circle.com` |
 | Key format | `TEST_API_KEY:ID:SECRET` / `LIVE_API_KEY:ID:SECRET` | `Bearer YOUR_API_KEY` (no Wallets prefix documented) |
-| Entity secret | 64 hex chars, RSA-OAEP SHA-256 ciphertext in the request body, fresh per mutation | Not used |
+| Entity secret | 64 hex chars; official SDK generates a fresh RSA-OAEP/SHA-256 ciphertext in the request body per mutation | Not used |
 | Webhook auth | ECDSA-SHA256 signature, public key fetched by key id | Same v2 scheme |
 
 ## G. Account-specific limitations (this checkout)

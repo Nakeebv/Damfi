@@ -23,7 +23,7 @@ ledger is the source of truth for what a customer owns. The two are reconciled; 
 | --- | --- |
 | `src/lib/circle/config.ts` | Environment selection, credential validation, operator switches, safe public projection |
 | `src/lib/circle/client.ts` | REST transport: bearer auth, request id, timeouts, GET-only retry, structured errors |
-| `src/lib/circle/entity-secret.ts` | Fetch Circle's RSA public key, encrypt the entity secret with RSA-OAEP SHA-256 per request |
+| `src/lib/circle/entity-secret.ts` | Validate the Entity Secret and call the official SDK's fresh-ciphertext generator per sensitive request |
 | `src/lib/circle/catalog.ts` | Supported networks, chain codes, USDC token IDs, address and amount validation |
 | `src/lib/circle/wallets.ts` | Wallet sets, customer/treasury wallets, balances, ownership lookup |
 | `src/lib/circle/transactions.ts` | Transfer submission, transaction retrieval, cancel helper |

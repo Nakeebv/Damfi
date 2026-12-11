@@ -12,7 +12,7 @@ import { isLedgerPrecisionCompatible, LEDGER_DECIMAL_SCALE } from "@/lib/decimal
  * are never mixed: the active environment selects one table.
  */
 
-export type CircleAssetCode = "USDC";
+export type CircleAssetCode = "USDC" | "EURC";
 
 export type CircleNetwork = {
   /** DamFi-facing network id, preserved from the existing UI. */
@@ -119,7 +119,25 @@ export type CircleAssetMeta = {
   networks: string[];
   /** True only when the token can be represented exactly by numeric(30,8). */
   ledgerCompatible: boolean;
+  /** False means documented by Circle but not enabled for DamFi custody. */
+  enabled: boolean;
   ledgerScale: number;
+};
+
+/** EURC token ids from Circle's token table. Addresses are intentionally not configured while disabled. */
+const EURC_TOKEN_IDS: Record<string, Record<CircleEnvironment, string>> = {
+  Ethereum: {
+    sandbox: "c22b378a-843a-59b6-aaf5-bcba622729e6",
+    production: "df63715d-ad2e-50ae-a183-f677905aafc6",
+  },
+  Base: {
+    sandbox: "5b1ba740-7bb7-5695-bd2b-09243ce0f079",
+    production: "9e1530d7-6961-5b5d-8434-f9ad12055294",
+  },
+  Solana: {
+    sandbox: "6d0dbfb0-faee-5f0d-b60b-0fd5cd8430e5",
+    production: "c20b5a23-408c-518d-8add-0d0857c8666e",
+  },
 };
 
 export const CIRCLE_ASSETS: Record<CircleAssetCode, CircleAssetMeta> = {
@@ -129,6 +147,18 @@ export const CIRCLE_ASSETS: Record<CircleAssetCode, CircleAssetMeta> = {
     decimals: 6,
     networks: NETWORKS.map((network) => network.id),
     ledgerCompatible: isLedgerPrecisionCompatible(6),
+    enabled: true,
+    ledgerScale: LEDGER_DECIMAL_SCALE,
+  },
+  // Documented by Circle and precision-compatible, but not enabled for DamFi
+  // custody until the product, contracts and operations are separately verified.
+  EURC: {
+    code: "EURC",
+    name: "Euro Coin",
+    decimals: 6,
+    networks: Object.keys(EURC_TOKEN_IDS),
+    ledgerCompatible: isLedgerPrecisionCompatible(6),
+    enabled: false,
     ledgerScale: LEDGER_DECIMAL_SCALE,
   },
 };
@@ -138,28 +168,37 @@ export const LEDGER_COMPATIBLE_CIRCLE_ASSETS = Object.values(CIRCLE_ASSETS).filt
 
 export function circleAssetPrecision(asset: string): {
   supported: boolean;
+  enabled: boolean;
   decimals: number | null;
   ledgerScale: number;
   compatible: boolean;
   reason: string | null;
 } {
   if (!(asset in CIRCLE_ASSETS)) {
-    return { supported: false, decimals: null, ledgerScale: LEDGER_DECIMAL_SCALE, compatible: false, reason: "Asset is not configured for Circle" };
+    return { supported: false, enabled: false, decimals: null, ledgerScale: LEDGER_DECIMAL_SCALE, compatible: false, reason: "Asset is not configured for Circle" };
   }
   const meta = CIRCLE_ASSETS[asset as CircleAssetCode];
   return {
     supported: true,
+    enabled: meta.enabled,
     decimals: meta.decimals,
     ledgerScale: LEDGER_DECIMAL_SCALE,
     compatible: meta.ledgerCompatible,
-    reason: meta.ledgerCompatible
-      ? null
-      : `Token precision ${meta.decimals} exceeds the ledger scale ${LEDGER_DECIMAL_SCALE}`,
+    reason: !meta.ledgerCompatible
+      ? `Token precision ${meta.decimals} exceeds the ledger scale ${LEDGER_DECIMAL_SCALE}`
+      : !meta.enabled
+        ? "Asset is documented by Circle but not enabled for DamFi custody"
+        : null,
   };
 }
 
 export function isLedgerCompatibleCircleAsset(asset: string): boolean {
   return asset in CIRCLE_ASSETS && CIRCLE_ASSETS[asset as CircleAssetCode].ledgerCompatible;
+}
+
+/** Asset is enabled for DamFi custody, not merely documented by Circle. */
+export function isEnabledCircleAsset(asset: string): boolean {
+  return asset in CIRCLE_ASSETS && CIRCLE_ASSETS[asset as CircleAssetCode].enabled;
 }
 
 export function circleNetworkById(id: string): CircleNetwork | null {
@@ -171,7 +210,7 @@ export function circleNetworks(): CircleNetwork[] {
 }
 
 export function circleNetworksForAsset(asset: string): CircleNetwork[] {
-  if (!isLedgerCompatibleCircleAsset(asset)) return [];
+  if (!isEnabledCircleAsset(asset) || !isLedgerCompatibleCircleAsset(asset)) return [];
   const meta = CIRCLE_ASSETS[asset as CircleAssetCode];
   return NETWORKS.filter((network) => meta.networks.includes(network.id));
 }
@@ -182,6 +221,7 @@ export function circleBlockchain(networkId: string, environment: CircleEnvironme
 
 export function circleTokenId(asset: string, networkId: string, environment: CircleEnvironment): string | null {
   if (!(asset in CIRCLE_ASSETS)) return null;
+  if (asset === "EURC") return EURC_TOKEN_IDS[networkId]?.[environment] ?? null;
   return circleNetworkById(networkId)?.tokenId[environment] ?? null;
 }
 
@@ -198,7 +238,7 @@ export function networkByTokenId(tokenId: string, environment: CircleEnvironment
 }
 
 export function isSupportedCircleAsset(asset: string): asset is CircleAssetCode {
-  return isLedgerCompatibleCircleAsset(asset);
+  return isEnabledCircleAsset(asset) && isLedgerCompatibleCircleAsset(asset);
 }
 
 export function validateCircleAddress(kind: "evm" | "sol", address: string): boolean {

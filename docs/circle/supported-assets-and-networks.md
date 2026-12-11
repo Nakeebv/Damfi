@@ -25,7 +25,7 @@ Source: Circle's token-id and supported-blockchain tables (`docs/circle/official
 
 | Asset / network | Why |
 | --- | --- |
-| EURC | Circle supports it on Ethereum, Base, Avalanche and Solana, but DamFi has not verified custody/withdrawal behaviour; no EURC ledger asset is enabled |
+| EURC | Circle supports it on Ethereum, Base, Avalanche and Solana. DamFi catalogues EURC token ids as **discovered but disabled** (`enabled: false`); no EURC ledger asset, address, deposit or withdrawal is exposed until custody/contracts are separately verified |
 | BTC / cirBTC | Circle Wallets does not support the Bitcoin chain; cirBTC is a separate token |
 | ETH / POL / SOL native tokens | Not offered as customer balances; they are gas assets |
 | Avalanche, Unichain, Arc, Monad, Aptos | Documented by Circle, not enabled in DamFi's catalogue |
@@ -35,6 +35,12 @@ Source: Circle's token-id and supported-blockchain tables (`docs/circle/official
 
 The catalogue selects the token id and chain code from the same `CIRCLE_ENV`. A sandbox token id is never sent to mainnet and
 vice versa. `tests/unit/circle-catalog.test.ts` asserts the distinction.
+
+## EURC discovery
+
+EURC is precision-compatible (6 decimals) but intentionally not enabled. Token ids are recorded for Ethereum, Base and
+Solana in `src/lib/circle/catalog.ts`. No EURC contract address, wallet, address, ledger asset or customer catalogue entry is
+exposed. Enabling it requires a separate custody and contract verification decision.
 
 ## Decimals
 

@@ -19,6 +19,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
   let getOwnedWallet: typeof import("@/lib/circle/wallets").getOwnedWallet;
   let resetCircleConfigForTests: typeof import("@/lib/circle/config").resetCircleConfigForTests;
   let setCircleFetchForTesting: typeof import("@/lib/circle/runtime").setCircleFetchForTesting;
+  let setEntitySecretCiphertextProviderForTesting: typeof import("@/lib/circle/entity-secret").setEntitySecretCiphertextProviderForTesting;
 
   const address = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
   const destination = "0x1234567890AbcdEF1234567890aBcdef12345678";
@@ -39,6 +40,8 @@ describeDb("Circle ledger integration (isolated database)", () => {
     pool = dbmod.pool;
     resetCircleConfigForTests = (await import("@/lib/circle/config")).resetCircleConfigForTests;
     setCircleFetchForTesting = (await import("@/lib/circle/runtime")).setCircleFetchForTesting;
+    setEntitySecretCiphertextProviderForTesting = (await import("@/lib/circle/entity-secret")).setEntitySecretCiphertextProviderForTesting;
+    setEntitySecretCiphertextProviderForTesting(async () => "integration-test-ciphertext");
     resetCircleConfigForTests();
 
     const { publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
@@ -140,6 +143,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
   });
 
   afterAll(async () => {
+    setEntitySecretCiphertextProviderForTesting(null);
     setCircleFetchForTesting(null);
     await pool.end();
   });

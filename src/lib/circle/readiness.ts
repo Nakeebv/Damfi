@@ -3,7 +3,7 @@ import {
   circleEnvironmentLabel,
   type CircleConfig,
 } from "./config";
-import { CIRCLE_ASSETS, circleNetworks, circleAssetPrecision, LEDGER_COMPATIBLE_CIRCLE_ASSETS } from "./catalog";
+import { CIRCLE_ASSETS, circleNetworks, circleAssetPrecision, isEnabledCircleAsset, LEDGER_COMPATIBLE_CIRCLE_ASSETS } from "./catalog";
 import { LEDGER_DECIMAL_SCALE } from "@/lib/decimal";
 
 /**
@@ -194,6 +194,7 @@ const cap = (input: {
 function tokenConfigurationIssues(config: CircleConfig): string[] {
   const issues: string[] = [];
   for (const asset of Object.values(CIRCLE_ASSETS)) {
+    if (!asset.enabled) continue;
     const precision = circleAssetPrecision(asset.code);
     if (!precision.compatible) issues.push(`${asset.code}: ${precision.reason}`);
   }
@@ -225,7 +226,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       id: "wallets.wallet_sets",
       name: "Wallet sets",
       implemented: true,
-      configured: walletsCredentials,
+      configured: walletsCredentials && config.wallets.enabled,
       credentialsPresent: walletsCredentials,
       missing: walletsCredentials ? [] : ["CIRCLE_API_KEY and CIRCLE_ENTITY_SECRET"],
       blockers: schemaReady ? [] : ["Required Circle database tables are missing"],
@@ -262,7 +263,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       id: "wallets.addresses",
       name: "Address generation and ownership",
       implemented: true,
-      configured: walletsCredentials && schemaReady,
+      configured: walletsCredentials && schemaReady && config.wallets.enabled,
       credentialsPresent: walletsCredentials,
       missing: schemaReady ? [] : ["Circle wallet mapping tables"],
       documentation: ["docs/circle/wallets.md"],
@@ -271,7 +272,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       id: "wallets.balances",
       name: "Wallet balances",
       implemented: true,
-      configured: walletsCredentials,
+      configured: walletsCredentials && config.wallets.enabled,
       credentialsPresent: walletsCredentials,
       documentation: ["docs/circle/wallets.md"],
     }),
@@ -293,7 +294,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       id: "wallets.transaction_status",
       name: "Transaction status and settlement",
       implemented: true,
-      configured: walletsCredentials,
+      configured: walletsCredentials && config.wallets.enabled,
       credentialsPresent: walletsCredentials,
       documentation: ["docs/circle/withdrawals.md", "docs/circle/webhook-setup.md"],
     }),
@@ -461,6 +462,20 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       documentation: ["docs/circle/operations-runbook.md"],
     }),
     cap({
+      id: "assets.eurc",
+      name: "EURC custody",
+      implemented: false,
+      configured: false,
+      unavailableStatus: "DOCUMENTED_NOT_IMPLEMENTED",
+      blockers: [
+        isEnabledCircleAsset("EURC")
+          ? "EURC is enabled without a completed verification decision"
+          : "EURC is documented by Circle but not enabled for DamFi custody",
+      ],
+      remediation: ["Verify EURC contracts, operations and accounting before enabling customer custody."],
+      documentation: ["docs/circle/supported-assets-and-networks.md"],
+    }),
+    cap({
       id: "precision",
       name: "Ledger precision compatibility gate",
       implemented: true,
@@ -510,6 +525,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
   if (!schemaReady) blockers.push("Required Circle tables or migrations are missing.");
   if (config.emergencyDisabled) blockers.push("Emergency disable switch is on.");
   if (!walletsCredentials) blockers.push("Circle Wallets credentials are not configured.");
+  if (!config.wallets.enabled) blockers.push("Circle Wallets are not enabled by the operator.");
   if (!webhookEndpoint) blockers.push("No public webhook endpoint is configured.");
   if (!treasuryConfigured) blockers.push("No treasury wallet is registered.");
   if (production && !config.activationEnabled) blockers.push("Production activation flag is off.");
@@ -522,6 +538,12 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
   if (!config.wallets.gasStationEnabled) warnings.push("Gas Station is not acknowledged; EVM withdrawals will need native gas.");
   if (!config.operational.cronSecretConfigured) warnings.push("CRON_SECRET is not configured; scheduled reconciliation cannot run.");
   if (config.externalProbesEnabled) warnings.push("External probes are enabled. This phase must not use them.");
+  if (walletsCredentials) {
+    warnings.push("The recovered Entity Secret's association with the selected API key is unverified without an approved API check.");
+  }
+  if (config.wallets.walletSetId) {
+    warnings.push("The configured wallet-set id is recovered from an old project; its association with the selected account is unverified.");
+  }
   if (!database.connected) warnings.push("Readiness was evaluated without database facts.");
 
   const configurationComplete =

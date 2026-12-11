@@ -1,37 +1,64 @@
-import crypto from "node:crypto";
-import { describe, expect, it } from "vitest";
-import { encryptEntitySecret } from "@/lib/circle/entity-secret";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { resetCircleConfigForTests } from "@/lib/circle/config";
+import {
+  entitySecretCiphertext,
+  setEntitySecretCiphertextProviderForTesting,
+  validateEntitySecretFormat,
+} from "@/lib/circle/entity-secret";
 
-describe("Circle entity secret encryption", () => {
-  it("encrypts the 32-byte secret with RSA-OAEP SHA-256", () => {
-    const { publicKey, privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
-    const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
-    const secretHex = crypto.randomBytes(32).toString("hex");
+const KEYS = ["CIRCLE_ENV", "CIRCLE_API_KEY", "CIRCLE_ENTITY_SECRET", "CIRCLE_WALLETS_ENABLED"] as const;
+const ORIGINAL = Object.fromEntries(KEYS.map((key) => [key, process.env[key]]));
 
-    const ciphertext = encryptEntitySecret(secretHex, pem);
-    const decrypted = crypto.privateDecrypt(
-      {
-        key: privateKey,
-        padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
-        oaepHash: "sha256",
-      },
-      Buffer.from(ciphertext, "base64"),
-    );
+function configure() {
+  process.env.CIRCLE_ENV = "sandbox";
+  process.env.CIRCLE_API_KEY = "TEST_API_KEY:key-id:secret";
+  process.env.CIRCLE_ENTITY_SECRET = "a".repeat(64);
+  process.env.CIRCLE_WALLETS_ENABLED = "true";
+  resetCircleConfigForTests();
+}
 
-    expect(decrypted.toString("hex")).toBe(secretHex);
-    expect(decrypted.length).toBe(32);
+beforeEach(() => {
+  configure();
+  setEntitySecretCiphertextProviderForTesting(async ({ apiKey }) => `ciphertext:${apiKey.length}`);
+});
+
+afterEach(() => {
+  setEntitySecretCiphertextProviderForTesting(null);
+  for (const key of KEYS) {
+    if (ORIGINAL[key] === undefined) delete process.env[key];
+    else process.env[key] = ORIGINAL[key];
+  }
+  resetCircleConfigForTests();
+});
+
+describe("Entity-secret ciphertext provider", () => {
+  it("validates the 64-hex / 32-byte format without exposing the secret", () => {
+    expect(() => validateEntitySecretFormat("a".repeat(64))).not.toThrow();
+    expect(() => validateEntitySecretFormat("abcd")).toThrow(/64 hexadecimal/);
+    expect(() => validateEntitySecretFormat("g".repeat(64))).toThrow(/64 hexadecimal/);
   });
 
-  it("rejects a secret that is not exactly 32 bytes", () => {
-    const { publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
-    const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
-    expect(() => encryptEntitySecret("abcd", pem)).toThrow(/32 bytes/);
+  it("delegates ciphertext generation to the official SDK seam per request", async () => {
+    let calls = 0;
+    setEntitySecretCiphertextProviderForTesting(async () => {
+      calls += 1;
+      return `fresh-ciphertext-${calls}`;
+    });
+    const first = await entitySecretCiphertext({} as never, "a".repeat(64));
+    const second = await entitySecretCiphertext({} as never, "a".repeat(64));
+    expect(first).toBe("fresh-ciphertext-1");
+    expect(second).toBe("fresh-ciphertext-2");
+    expect(calls).toBe(2);
   });
 
-  it("produces a different ciphertext each time (single-use requirement)", () => {
-    const { publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
-    const pem = publicKey.export({ type: "spki", format: "pem" }).toString();
-    const secret = crypto.randomBytes(32).toString("hex");
-    expect(encryptEntitySecret(secret, pem)).not.toBe(encryptEntitySecret(secret, pem));
+  it("refuses a test provider in production", () => {
+    const env = process.env as Record<string, string | undefined>;
+    const previous = env.NODE_ENV;
+    env.NODE_ENV = "production";
+    try {
+      expect(() => setEntitySecretCiphertextProviderForTesting(async () => "x")).toThrow(/not permitted in production/);
+    } finally {
+      env.NODE_ENV = previous;
+    }
   });
 });

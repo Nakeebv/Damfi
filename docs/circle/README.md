@@ -11,6 +11,8 @@ is authorized by this documentation.
 | [official-product-capability-matrix.md](./official-product-capability-matrix.md) | Authoritative capability status, eligibility, credentials and evidence |
 | [architecture.md](./architecture.md) | Module boundary, wallet/treasury models, provider/ledger separation, flows |
 | [configuration-reference.md](./configuration-reference.md) | Every environment variable and dependency actually used |
+| [credential-inventory.md](./credential-inventory.md) | Recovered credentials, locations, formats and remaining gaps (no values) |
+| [configuration-reconciliation.md](./configuration-reconciliation.md) | Old project → current variable mapping, host correction and SDK decision |
 | [sandbox-setup.md](./sandbox-setup.md) | Prepare the testnet account and local configuration without API calls |
 | [production-setup.md](./production-setup.md) | Production prerequisites, approvals and activation gates |
 | [activation-checklist.md](./activation-checklist.md) | Strict phase checklist; API/webhook activation is future work |

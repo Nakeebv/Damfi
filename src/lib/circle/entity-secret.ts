@@ -1,75 +1,72 @@
-import crypto from "node:crypto";
 import type { CircleClient } from "./client";
-import { CircleError } from "./errors";
+import { getCircleConfig } from "./config";
+import { CircleError, CircleNotConfiguredError } from "./errors";
 
 /**
- * Circle entity-secret handling, implemented exactly as documented:
+ * Entity-secret ciphertext generation.
  *
- * 1. The entity secret is a 32-byte key stored as 64 hex characters.
- * 2. Encrypt it with Circle's RSA public key using RSA-OAEP with SHA-256 for
- *    both the OAEP hash and MGF1.
- * 3. Base64-encode the ciphertext.
- * 4. Re-encrypt for every mutating request: each ciphertext is single-use.
+ * Circle's official `@circle-fin/developer-controlled-wallets` SDK is the
+ * implementation. Its `generateEntitySecretCiphertext` fetches Circle's public
+ * key and returns a fresh single-use ciphertext; DamFi does not reimplement
+ * RSA-OAEP and does not cache ciphertexts.
  *
  * Source: https://developers.circle.com/wallets/dev-controlled/entity-secret-management
- *         https://developers.circle.com/api-reference/wallets/programmable-wallets/get-public-key
+ * SDK: @circle-fin/developer-controlled-wallets (verified 10.8.1)
+ *
+ * This function performs a Circle request when invoked. Readiness and tests do
+ * not invoke the SDK path; a test-only provider can be installed outside
+ * production.
  */
 
-type CachedKey = { pem: string; expiresAt: number };
-const cache = new Map<string, CachedKey>();
-const KEY_TTL_MS = 60 * 60 * 1000;
+type CiphertextProvider = (input: { apiKey: string; entitySecret: string; baseUrl: string }) => Promise<string>;
 
-function toPem(raw: string): string {
-  const value = raw.trim();
-  if (value.includes("BEGIN PUBLIC KEY")) return value;
-  // Circle may return the DER SPKI encoded as base64. Validate it, then keep
-  // the PEM form so node:crypto can consume it directly.
-  const der = Buffer.from(value, "base64");
-  const key = crypto.createPublicKey({ key: der, format: "der", type: "spki" });
-  return key.export({ format: "pem", type: "spki" }).toString();
+let testProvider: CiphertextProvider | null = null;
+
+export function setEntitySecretCiphertextProviderForTesting(provider: CiphertextProvider | null) {
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("An entity-secret test provider is not permitted in production");
+  }
+  testProvider = provider;
 }
 
-export async function getEntityPublicKey(client: CircleClient): Promise<string> {
-  const cacheKey = "entity-public-key";
-  const cached = cache.get(cacheKey);
-  if (cached && cached.expiresAt > Date.now()) return cached.pem;
-
-  const response = await client.get<{ data?: { publicKey?: string } }>("/v1/w3s/config/entity/publicKey");
-  const publicKey = response.data?.publicKey;
-  if (!publicKey) {
-    throw new CircleError("Circle did not return an entity public key", {
-      status: 502,
-      code: "circle_invalid_response",
+export function validateEntitySecretFormat(entitySecret: string): void {
+  if (!/^[0-9a-f]{64}$/i.test(entitySecret)) {
+    throw new CircleError("Entity secret must be 64 hexadecimal characters", {
+      status: 503,
+      code: "circle_entity_secret_invalid",
     });
   }
-  const pem = toPem(publicKey);
-  cache.set(cacheKey, { pem, expiresAt: Date.now() + KEY_TTL_MS });
-  return pem;
+  if (Buffer.from(entitySecret, "hex").length !== 32) {
+    throw new CircleError("Entity secret must decode to exactly 32 bytes", {
+      status: 503,
+      code: "circle_entity_secret_invalid",
+    });
+  }
 }
 
-/** Encrypt the entity secret for one request. Never cache the ciphertext. */
-export function encryptEntitySecret(entitySecretHex: string, publicKeyPem: string): string {
-  const secret = Buffer.from(entitySecretHex, "hex");
-  if (secret.length !== 32) throw new Error("Entity secret must be 32 bytes");
+export async function entitySecretCiphertext(_client: CircleClient, entitySecret: string): Promise<string> {
+  validateEntitySecretFormat(entitySecret);
+  const config = getCircleConfig();
+  const apiKey = config.wallets.apiKey;
+  if (!apiKey) throw new CircleNotConfiguredError("Circle Wallets API key is not configured");
 
-  return crypto
-    .publicEncrypt(
-      {
-        key: publicKeyPem,
-        padding: crypto.constants.RSA_PKCS1_OAEP_PADDING,
-        oaepHash: "sha256",
-      },
-      secret,
-    )
-    .toString("base64");
-}
+  if (testProvider) {
+    return testProvider({ apiKey, entitySecret, baseUrl: config.wallets.baseUrl });
+  }
 
-export async function entitySecretCiphertext(client: CircleClient, entitySecret: string): Promise<string> {
-  const pem = await getEntityPublicKey(client);
-  return encryptEntitySecret(entitySecret, pem);
-}
-
-/** Test/rotation hook. */
-export function clearEntityPublicKeyCache() {
-  cache.clear();
+  try {
+    const sdk = await import("@circle-fin/developer-controlled-wallets");
+    return await sdk.generateEntitySecretCiphertext({
+      apiKey,
+      entitySecret,
+      baseUrl: config.wallets.baseUrl,
+    });
+  } catch (error) {
+    if (error instanceof CircleError) throw error;
+    throw new CircleError("Circle SDK could not generate an entity-secret ciphertext", {
+      status: 503,
+      code: "circle_entity_secret_sdk_failed",
+      retryable: true,
+    });
+  }
 }

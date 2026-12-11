@@ -143,7 +143,7 @@ export default async function CircleConfigurationPage() {
                   <td className="p-3 font-mono text-[0.6875rem]">{LEDGER_DECIMAL_SCALE}</td>
                   <td className="p-3">{asset.ledgerCompatible ? "Yes" : "No"}</td>
                   <td className="p-3 text-[0.75rem] text-ink-muted">{asset.networks.join(", ")}</td>
-                  <td className="p-3 font-mono text-[0.625rem]">{asset.ledgerCompatible ? "ENABLED" : "DISABLED"}</td>
+                  <td className="p-3 font-mono text-[0.625rem]">{asset.enabled ? "ENABLED" : "DISCOVERED · DISABLED"}</td>
                 </tr>
               ))}
             </tbody>

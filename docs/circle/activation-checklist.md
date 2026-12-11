@@ -7,7 +7,7 @@
 - [x] Circle capability inventory audited.
 - [x] Configuration centralized in `src/lib/circle/config.ts`.
 - [x] Missing configuration fails closed; safe unavailable states exist.
-- [x] Entity-secret RSA-OAEP SHA-256 encryption implemented and tested.
+- [x] Entity-secret ciphertext delegated to the official Circle SDK; format and test seam verified.
 - [x] Webhook ECDSA-SHA256 verification implemented and tested.
 - [x] Deposit/withdrawal ledger integration implemented and integration-tested.
 - [x] Precision compatibility gate implemented and tested.
