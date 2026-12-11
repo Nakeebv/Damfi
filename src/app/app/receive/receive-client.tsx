@@ -121,14 +121,15 @@ function CircleDepositPanel() {
     if (requested) setNetwork(requested);
   }, []);
 
-  const route = data?.routes.find((r) => r.id === network);
-  const wallet = data?.wallets.find((row) => row.network === network);
+  const activeNetwork = data?.routes.some((r) => r.id === network) ? network : (data?.routes[0]?.id ?? "Base");
+  const route = data?.routes.find((r) => r.id === activeNetwork);
+  const wallet = data?.wallets.find((row) => row.network === activeNetwork);
 
   async function create() {
     setBusy(true);
     setError(null);
     try {
-      await api("/api/circle/deposit-address", { body: { network } });
+      await api("/api/circle/deposit-address", { body: { network: activeNetwork } });
       await load();
     } catch (e) {
       setError((e as Error).message);
@@ -167,7 +168,7 @@ function CircleDepositPanel() {
             Network
             <select
               id="circle-network"
-              value={network}
+              value={activeNetwork}
               onChange={(e) => setNetwork(e.target.value)}
               className="h-9 rounded-[var(--r-sm)] border border-[var(--line-strong)] bg-[var(--surface)] px-2.5 text-[0.75rem] text-ink outline-none focus-visible:border-brand focus-visible:ring-2 focus-visible:ring-brand/20"
             >
