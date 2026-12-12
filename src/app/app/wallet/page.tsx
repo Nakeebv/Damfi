@@ -112,6 +112,14 @@ export default function WalletPage() {
 
   const walletFor = (networkId: string) => circle?.wallets.find((row) => row.network === networkId);
   const creationFor = (networkId: string) => circle?.creationRequests.find((row) => row.network === networkId);
+  const providerUsdc =
+    circle?.wallets.some((row) => row.providerBalances !== null)
+      ? circle.wallets
+          .flatMap((row) => row.providerBalances ?? [])
+          .filter((row) => row.asset === "USDC")
+          .reduce((sum, row) => sum + Number(row.amount), 0)
+          .toFixed(2)
+      : null;
 
   async function createWallet(networkId: string) {
     setCreating(networkId);
@@ -247,7 +255,11 @@ export default function WalletPage() {
               <SectionHeader
                 title="Crypto wallets"
                 description="Addresses assigned to you for receiving USDC. Each network has its own wallet and address."
-                action={<span className="font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-ink-faint">{CRYPTO_ASSETS.length} asset · {CRYPTO_NETWORK_COUNT} networks</span>}
+                action={
+                  <span className="font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-ink-faint">
+                    Provider USDC {providerUsdc ?? "—"} · {CRYPTO_ASSETS.length} asset · {CRYPTO_NETWORK_COUNT} networks
+                  </span>
+                }
               />
             </div>
 

@@ -14,7 +14,7 @@
 | Noah payout channel discovery | **PASS** (2 customer-scoped channels returned) |
 | Noah USD virtual-account creation | **BLOCKED** (settlement semantics unresolved) |
 | Noah fiat deposit processing | **PARTIAL** (code/isolated tests pass; no live deposit) |
-| Noah payout quote/execution | **BLOCKED** (no funded/authorized payout path tested) |
+| Noah payout quote/execution | **UNAVAILABLE** (crypto-funded sell path closed under fiat-only ownership) |
 | Circle read-only verification | **BLOCKED** (exposed key not rotated) |
 | Circle wallet creation/deposits/withdrawals | **BLOCKED** (activation gates closed) |
 | Shared ledger | **PASS** (automated invariants) |

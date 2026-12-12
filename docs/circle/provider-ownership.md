@@ -42,7 +42,7 @@ to Noah. No live Noah request was made in this task.
 | `POST /api/webhooks/noah` | SHA-384 signature verification, event idempotency, fiat deposit/payout processing |
 | `GET /api/payouts/countries`, `/channels`, `/form` | Provider-discovered payout routes and forms |
 | `POST /api/payouts/prepare` | Fixed-rate quote/session preparation |
-| `POST /api/payouts` | Reserve, submit and settle/release through the shared ledger |
+| `POST /api/payouts` | Reserve, submit and settle/release through the shared ledger — **capability disabled** until a verified fiat-source payout product exists |
 
 No account number, routing number, quote, rate or payout status is generated locally. Legacy rows are retained and shown
 with their provider/status; they are not reissued.

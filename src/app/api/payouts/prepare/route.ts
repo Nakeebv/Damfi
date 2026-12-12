@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCapabilities } from "@/lib/capabilities";
 import { db } from "@/db";
 import { providerQuotes } from "@/db/schema";
 import { requireKyc, requireUser } from "@/lib/auth";
@@ -20,7 +21,7 @@ export const POST = route(async (req: Request) => {
   const user = await requireUser();
   await enforceRateLimit(userKey(user.id, "payout-prepare"), 20, 60_000);
 
-  if (!isNoahLive()) {
+  if (!isNoahLive() || !getCapabilities().payouts) {
     return NextResponse.json(
       { error: "Payouts aren't available on this account.", code: "provider_unavailable" },
       { status: 503 },

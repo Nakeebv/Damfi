@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCapabilities } from "@/lib/capabilities";
 import { requireUser } from "@/lib/auth";
 import { ApiError, route } from "@/lib/http";
 import { isNoahLive, noahApi } from "@/lib/noah";
@@ -10,7 +11,7 @@ export const GET = route(async (req: Request) => {
   const user = await requireUser();
   const channelId = new URL(req.url).searchParams.get("channelId");
   if (!channelId) throw new ApiError(400, "channelId is required");
-  if (!isNoahLive()) {
+  if (!isNoahLive() || !getCapabilities().payouts) {
     return NextResponse.json({
       available: false,
       schema: null,

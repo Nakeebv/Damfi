@@ -84,6 +84,7 @@ It never deletes rows from the application database. The shared `damfi` database
 | Noah webhook signature | Unit: SHA-384 raw-body verification and tamper rejection |
 | Noah fiat ledger processing | Integration: settled credit, duplicate rejection, failed no-credit, provider customer mapping |
 | Noah customer/admin surfaces | Playwright: real USD request state, EUR restriction, admin provider state |
+| Live Circle customer | `tests/circle-live.spec.ts` with `CIRCLE_E2E_EMAIL/PASSWORD`; actual sandbox wallet creation, address, copy and QR |
 | Provider separation | Unit/integration: Noah config, policy, SHA-384 signature, fiat credit and duplicate rejection |
 | Safe integrity cleanup | Isolated DB created/dropped; shared counts unchanged |
 | Circle API acceptance | **Not verified** |

@@ -38,7 +38,9 @@ export function getCapabilities(): Capabilities {
     // customer USD balance account. Keep it closed until Noah confirms the
     // product and the operator records that confirmation.
     receiving: noah && noahConfig.settlementAddressUsable && noahConfig.customerFiatAccountsConfirmed,
-    payouts: noah,
+    // Noah's restored sell path is crypto-funded. It is not a verified
+    // fiat-source payout product, so it stays closed under fiat-only ownership.
+    payouts: false,
     cryptoWithdrawals: circle.withdrawals.available,
     cryptoDeposits: circle.deposits.available,
     circleWallets: circle.wallets.available,

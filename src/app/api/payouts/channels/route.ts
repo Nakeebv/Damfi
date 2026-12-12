@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCapabilities } from "@/lib/capabilities";
 import { requireUser } from "@/lib/auth";
 import { ApiError, route } from "@/lib/http";
 import { isNoahLive, noahApi, noahCrypto } from "@/lib/noah";
@@ -13,7 +14,7 @@ const REASON = "Payout destinations aren't available on this account.";
  */
 export const GET = route(async (req: Request) => {
   const user = await requireUser();
-  if (!isNoahLive()) {
+  if (!isNoahLive() || !getCapabilities().payouts) {
     return NextResponse.json({ available: false, items: [], reason: REASON });
   }
   const sp = new URL(req.url).searchParams;

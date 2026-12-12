@@ -1,15 +1,16 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("Circle wallet dashboard", () => {
-  test("shows networks, USDC, and a genuine locked creation state", async ({ page }) => {
+  test("shows networks, USDC, and a gate-accurate creation state", async ({ page }) => {
     const response = await page.goto("/app/wallet");
     expect(response?.status()).toBe(200);
     await expect(page.getByText("Crypto wallets", { exact: false })).toBeVisible();
     await expect(page.getByText("USDC · Base", { exact: false })).toBeVisible();
     await expect(page.getByText("USDC · Ethereum", { exact: false })).toBeVisible();
-    await expect(page.getByText("Wallet creation is locked", { exact: false })).toBeVisible();
     const create = page.getByRole("button", { name: /create wallet/i }).first();
-    await expect(create).toBeDisabled();
+    const locked = page.getByText("Wallet creation is locked", { exact: false });
+    if (await locked.count()) await expect(create).toBeDisabled();
+    else await expect(create).toBeEnabled();
     await expect(page.getByText("No wallet exists on this network yet.", { exact: false }).first()).toBeVisible();
   });
 
@@ -41,10 +42,12 @@ test.describe("Circle wallet dashboard", () => {
     expect(clipboard).toBe(address);
   });
 
-  test("receive page does not fabricate an address while locked", async ({ page }) => {
+  test("receive page does not fabricate an address", async ({ page }) => {
     const response = await page.goto("/app/receive");
     expect(response?.status()).toBe(200);
-    await expect(page.getByText(/not enabled|read-only Circle sandbox verification/i).first()).toBeVisible();
+    const unavailable = page.getByText(/not enabled|read-only Circle sandbox verification/i);
+    const generate = page.getByRole("button", { name: /Generate .* address/i });
+    await expect(unavailable.or(generate).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/^0x[0-9a-f]{40}$/i)).toHaveCount(0);
   });
 

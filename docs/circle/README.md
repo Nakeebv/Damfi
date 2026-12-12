@@ -12,6 +12,7 @@ is authorized by this documentation.
 | [architecture.md](./architecture.md) | Module boundary, wallet/treasury models, provider/ledger separation, flows |
 | [provider-ownership.md](./provider-ownership.md) | Noah fiat / Circle crypto / DamFi ledger ownership and restored routes |
 | [sandbox-activation-report.md](./sandbox-activation-report.md) | Actual Noah read-only evidence, settlement-address finding and Circle blocker |
+| [sandbox-live-verification.md](./sandbox-live-verification.md) | Actual Circle sandbox wallet creation, addresses, balances, faucet and webhook evidence |
 | [configuration-reference.md](./configuration-reference.md) | Every environment variable and dependency actually used |
 | [credential-inventory.md](./credential-inventory.md) | Recovered credentials, locations, formats and remaining gaps (no values) |
 | [configuration-reconciliation.md](./configuration-reconciliation.md) | Old project → current variable mapping, host correction and SDK decision |

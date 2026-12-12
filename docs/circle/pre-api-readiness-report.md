@@ -209,7 +209,8 @@ The old `verify-integrity` deleted all transactions/balances for shared test use
 | `npm run verify:lifecycle` | 8/8 pass |
 | `npm run verify:precision` | 4/4 pass |
 | `npm run verify:security` | 17/17 pass |
-| Playwright E2E (desktop + mobile, a11y, responsive, Noah/Circle/admin dashboards) | 137/137 pass |
+| Live Circle sandbox customer flow | 5/5 pass (separate `CIRCLE_E2E_*` run; actual wallet creation) |
+| Playwright E2E (desktop + mobile, a11y, responsive, Noah/Circle/admin dashboards) | **137 passed, 4 skipped** (live Circle specs require test credentials) |
 | `npm audit --omit=dev` | 0 vulnerabilities |
 
 All Circle transport in tests is injected. No test contacts Circle. The readiness test substitutes a throwing `fetch` and

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { getCapabilities } from "@/lib/capabilities";
 import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
@@ -25,7 +26,7 @@ export const POST = route(async (req: Request) => {
   const user = await requireUser();
   await enforceRateLimit(userKey(user.id, "payout-execute"), 10, 60_000);
 
-  if (!isNoahLive()) {
+  if (!isNoahLive() || !getCapabilities().payouts) {
     return NextResponse.json(
       { error: "Bank and mobile-money payouts aren't available on this account.", code: "provider_unavailable" },
       { status: 503 },
@@ -36,7 +37,7 @@ export const POST = route(async (req: Request) => {
   const parsed = payoutSchema.safeParse(await readJson(req));
   if (!parsed.success) throw new ApiError(400, firstIssue(parsed.error));
   const body = parsed.data;
-  const source = body.sourceAsset === "USDC" ? "USDC" : "USD";
+  const source = "USD";
   const holder = String(
     body.form?.AccountHolderName ?? body.form?.FullName ?? body.form?.AccountName ?? "Recipient",
   );

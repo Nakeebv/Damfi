@@ -6,6 +6,7 @@ import { AtSign, CheckCircle2, Clock, Info, Landmark, ShieldCheck, Wallet } from
 import { cn } from "@/lib/utils";
 import { PageHeader, SectionHeader } from "@/components/page-header";
 import { CopyField } from "@/components/copy-field";
+import { AddressQr } from "@/components/finance/address-qr";
 import { Note, UnavailableState } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -201,6 +202,13 @@ function CircleDepositPanel() {
             <div className="divide-y divide-[var(--line)] px-5 sm:px-6">
               <CopyField label="Network" value={route?.label ?? wallet.label} mono={false} />
               <CopyField label="USDC address" value={wallet.address} />
+              <div className="flex flex-col gap-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+                <AddressQr value={wallet.address} label={`${route?.label ?? wallet.label} USDC address`} />
+                <p className="max-w-[26rem] text-[0.75rem] leading-relaxed text-ink-muted">
+                  Scan or copy this address. Send only USDC on {route?.label ?? wallet.label}. Circle assigns this address; DamFi
+                  does not generate or alter it.
+                </p>
+              </div>
               <div className="flex items-center justify-between gap-4 py-4">
                 <div>
                   <div className="eyebrow">Status</div>

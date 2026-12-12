@@ -70,27 +70,31 @@ export function getCircleCapabilities(): CircleCapabilities {
       mutationsEnabled,
       config.wallets.enabled,
       walletsConfigured,
-      emergencyReason ??
-        (!walletsConfigured
-          ? "Circle Wallets credentials are not configured on this deployment."
-          : !config.wallets.enabled
-            ? "Circle Wallets are not enabled by the operator."
-            : !config.wallets.readonlyVerificationPassed
-              ? "Wallet creation is locked until the read-only Circle sandbox verification passes."
-              : "Wallet mutations are unavailable."),
+      mutationsEnabled
+        ? null
+        : emergencyReason ??
+            (!walletsConfigured
+              ? "Circle Wallets credentials are not configured on this deployment."
+              : !config.wallets.enabled
+                ? "Circle Wallets are not enabled by the operator."
+                : !config.wallets.readonlyVerificationPassed
+                  ? "Wallet creation is locked until the read-only Circle sandbox verification passes."
+                  : "Wallet mutations are unavailable."),
     ),
     deposits: status(
       mutationsEnabled,
       config.wallets.enabled,
       walletsConfigured,
-      emergencyReason ??
-        (!walletsConfigured
-          ? "Circle Wallets credentials are not configured on this deployment."
-          : !config.wallets.enabled
-            ? "Circle Wallets are not enabled by the operator."
-            : !config.wallets.readonlyVerificationPassed
-              ? "Wallet creation and deposit addresses are locked until the read-only Circle sandbox verification passes."
-              : "Crypto deposit addresses are unavailable."),
+      mutationsEnabled
+        ? null
+        : emergencyReason ??
+            (!walletsConfigured
+              ? "Circle Wallets credentials are not configured on this deployment."
+              : !config.wallets.enabled
+                ? "Circle Wallets are not enabled by the operator."
+                : !config.wallets.readonlyVerificationPassed
+                  ? "Wallet creation and deposit addresses are locked until the read-only Circle sandbox verification passes."
+                  : "Crypto deposit addresses are unavailable."),
     ),
     withdrawals: status(
       isCircleWithdrawalsEnabled(),

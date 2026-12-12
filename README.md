@@ -34,7 +34,7 @@ rate is fabricated, and a new account starts at zero.
 
 - **USD fiat account** is a real Noah virtual account requested by an eligible, verified customer. EUR is subject to Noah's
   channel policy and is not promised.
-- **Fiat payouts** use Noah channel discovery, form preparation, quotes and provider status. Acceptance is not settlement.
+- **Fiat payouts** have Noah channel/quote code preserved but are disabled until a verified fiat-source payout product exists; the restored sell path is crypto-funded.
 - **USDC receive** returns a real Circle address per network once Circle mutations are verified and enabled.
 - **USDC withdraw** reserves the balance, requires admin review, then submits a Circle transaction.
 - **Internal DamFi transfers** never call a provider.
