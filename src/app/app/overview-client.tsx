@@ -8,7 +8,6 @@ import {
   ChevronRight,
   History,
   ReceiptText,
-  ShieldCheck,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -298,7 +297,7 @@ export default function OverviewClient() {
                   <div>
                     <h3 className="font-display text-[1.35rem] font-semibold tracking-[-0.02em] text-ink">No balances yet</h3>
                     <p className="mt-1 max-w-[28rem] text-[0.8125rem] leading-relaxed text-ink-muted">
-                      Balances appear here when a payment settles to your account. Open Receive to see the details available to you.
+                      Balances appear when a payment settles.
                     </p>
                   </div>
                   <Button asChild variant="outline" size="sm"><Link href="/app/receive">Receive money</Link></Button>
@@ -333,7 +332,7 @@ export default function OverviewClient() {
                 <EmptyState
                   icon={History}
                   title="No activity yet"
-                  description="Deposits, transfers and payouts will appear here once money moves through your account."
+                  description="Transactions will appear here."
                   compact
                 />
               )}
@@ -387,14 +386,8 @@ export default function OverviewClient() {
               <Money value={availableBalance} asset="USD" className="amount-lg text-ink" />
               <Link href="/app/send" className="font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-ink-muted transition-colors hover:text-ink">Send</Link>
             </div>
-            <p className="mt-2 text-[0.75rem] leading-relaxed text-ink-muted">
-              Transfers between DamFi accounts are instant and free.
-            </p>
           </section>
 
-          <p className="flex items-start gap-2 px-1 text-[0.6875rem] leading-relaxed text-ink-faint">
-            <ShieldCheck size={13} className="mt-0.5 shrink-0" /> Your balance updates only when a movement is confirmed.
-          </p>
         </aside>
       </div>
     </div>

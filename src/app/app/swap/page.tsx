@@ -17,7 +17,7 @@ export default async function ConvertPage() {
       <PageHeader
         eyebrow="Convert"
         title="Conversions"
-        description="DamFi does not offer customer conversion. The screen remains here so the state of the capability is explicit rather than hidden."
+        description="Conversion is not available."
       />
 
       <section className="mt-8 border border-[var(--line)] bg-[var(--surface)] p-6 sm:p-8">
@@ -28,26 +28,14 @@ export default async function ConvertPage() {
               <span className="tag">Unavailable</span>
             </div>
             <p className="mt-3 text-[0.875rem] leading-relaxed text-ink-muted">{CONVERSION_STATUS.customerReason}</p>
-            <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-muted">
-              Internal DamFi transfers move the same asset between customers and never depend on a provider. They remain available
-              from Send.
-            </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline"><Link href="/app/send">Send instead</Link></Button>
             <Button asChild variant="outline"><Link href="/app/wallet">View balances</Link></Button>
           </div>
         </div>
-        <div className="mt-6 border-t border-[var(--line)] pt-4">
-          <div className="eyebrow">Why this is unavailable</div>
-          <p className="mt-2 max-w-[48rem] text-[0.8125rem] leading-relaxed text-ink-muted">{CONVERSION_STATUS.requiredProviderAction}</p>
-        </div>
       </section>
 
-      <p className="mt-6 border-t border-[var(--line)] pt-4 text-[0.75rem] leading-relaxed text-ink-muted">
-        Circle Mint FX is a business-account treasury product. It moves Damcospace&apos;s own funds and cannot settle an
-        individual customer&apos;s DamFi ledger balance. Indicative market prices are never used as an executable exchange rate.
-      </p>
     </div>
   );
 }

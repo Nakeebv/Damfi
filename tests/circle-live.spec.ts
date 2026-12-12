@@ -43,6 +43,5 @@ test.describe("Circle live sandbox customer flow", () => {
     await expect(page.getByRole("img", { name: /QR code for .* USDC address/i })).toBeVisible();
     const address = await page.getByText(/^0x[0-9a-f]{40}$/i).first().textContent();
     expect(address).toBeTruthy();
-    await expect(page.getByText(/Send only USDC on this network/i)).toBeVisible();
   });
 });

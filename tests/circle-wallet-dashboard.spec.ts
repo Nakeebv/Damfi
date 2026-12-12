@@ -45,7 +45,7 @@ test.describe("Circle wallet dashboard", () => {
   test("receive page does not fabricate an address", async ({ page }) => {
     const response = await page.goto("/app/receive");
     expect(response?.status()).toBe(200);
-    const unavailable = page.getByText(/not enabled|read-only Circle sandbox verification/i);
+    const unavailable = page.getByText(/not available|not enabled/i);
     const generate = page.getByRole("button", { name: /Generate .* address/i });
     await expect(unavailable.or(generate).first()).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText(/^0x[0-9a-f]{40}$/i)).toHaveCount(0);

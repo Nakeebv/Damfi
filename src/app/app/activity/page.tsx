@@ -74,7 +74,7 @@ export default function ActivityPage() {
       if (kinds.length && !kinds.includes(t.kind)) return false;
       if (status !== "all" && t.status !== status) return false;
       if (!q) return true;
-      return [t.title, t.counterparty, t.asset, t.id, String(t.meta?.reference ?? "")]
+      return [t.title, t.counterparty, t.asset]
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(q));
     });
@@ -88,7 +88,7 @@ export default function ActivityPage() {
       <PageHeader
         eyebrow="Activity"
         title="Every movement"
-        description="The authoritative record of what entered and left your account, with a reference wherever one is available."
+        description="Money in and out of your account."
         actions={<Button asChild variant="outline"><Link href="/app/send">Send money</Link></Button>}
       />
 
@@ -166,7 +166,7 @@ export default function ActivityPage() {
               description={
                 items?.length
                   ? "Try a different type, status or search term."
-                  : "When money enters or leaves your account, it is recorded here with its authoritative status."
+                  : "Transactions will appear here."
               }
               action={
                 items?.length ? (

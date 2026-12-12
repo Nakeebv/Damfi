@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, ArrowUpRight, ChevronLeft, Info } from "lucide-react";
+import { ArrowRight, ArrowUpRight, ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { countryName, isoCode } from "@/lib/geo";
 import { SchemaForm, missingRequired } from "@/components/schema-form";
@@ -30,7 +30,7 @@ export function InternalSend() {
       <PageHeader
         eyebrow="Send"
         title="Send to a DamFi account"
-        description="Move the same asset directly from your DamFi balance to another DamFi customer. No provider quote or conversion is involved."
+        description="Move the same asset to another DamFi customer."
         actions={<Button asChild variant="outline"><Link href="/app/receive">Receive instead</Link></Button>}
       />
       <TagSend />
@@ -41,11 +41,6 @@ export function InternalSend() {
           <Button asChild variant="outline" size="sm"><Link href="/app/send/bank">Bank payout</Link></Button>
           <Button asChild variant="outline" size="sm"><Link href="/app/swap">Conversions</Link></Button>
         </div>
-        <p className="mt-3 max-w-[42rem] text-[0.75rem] leading-relaxed text-ink-muted">
-          Internal DamFi transfers settle immediately in the ledger and never call a provider. USDC withdrawals use Circle;
-          fiat payouts use Noah channel discovery and provider preparation where eligible. Neither is a guaranteed instant
-          settlement.
-        </p>
       </section>
     </div>
   );
@@ -57,7 +52,7 @@ export function BankSendPage() {
       <PageHeader
         eyebrow="Bank payout"
         title="Send to a bank or mobile wallet"
-        description="External payouts use Noah channel discovery and provider preparation. These are not internal DamFi transfers."
+        description="Send to a bank or mobile wallet."
         actions={<Button asChild variant="outline"><Link href="/app/send">Back to Send</Link></Button>}
       />
       <BankSend />
@@ -228,7 +223,7 @@ function BankSendForm() {
   if (step === "done") {
     return (
       <SuccessCard title="Payout submitted" actions={<Button asChild><Link href="/app/activity">View activity</Link></Button>} note={<Note tone="warning" title="Processing">The payout stays pending until it settles. Track its status in Activity.</Note>}>
-        {local.toLocaleString()} {currency} is on its way to {countryName(country)}. Delivery can take minutes to one business day depending on the rail.
+        {local.toLocaleString()} {currency} is on its way to {countryName(country)}.
       </SuccessCard>
     );
   }
@@ -261,7 +256,7 @@ function BankSendForm() {
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+    <div className="max-w-[42rem]">
       <form onSubmit={review} className="panel space-y-5 p-6 sm:p-7">
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label="Destination" htmlFor="country">
@@ -330,12 +325,7 @@ function BankSendForm() {
       </form>
 
       <div className="flex flex-col gap-5">
-        <Note tone="neutral" title="Provider quote">
-          Review requests a quote from the provider. If Noah returns an expiry, the amount and provider fee are locked only until that expiry; otherwise no quote validity is displayed.
-        </Note>
-        <Note tone="warning" title="Delivery is not instant everywhere">
-          Local rails settle at different speeds. DamFi shows <em>pending</em> until the payout settles.
-        </Note>
+        <Note tone="neutral">Final amount and fee are shown at review.</Note>
       </div>
     </div>
   );
@@ -348,7 +338,7 @@ export function OnchainSendPage() {
       <PageHeader
         eyebrow="On-chain"
         title="Withdraw USDC"
-        description="Send USDC to an external wallet. DamFi reserves the balance, reviews the request, then submits a Circle transaction; settlement is confirmed by Circle."
+        description="Send USDC to an external wallet."
         actions={<Button asChild variant="outline"><Link href="/app/send">Back to Send</Link></Button>}
       />
       <CryptoSend />
@@ -427,7 +417,7 @@ function TagSend() {
 
   if (step === "review") {
     return (
-      <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+      <div className="max-w-[42rem]">
         <div className="panel p-6 sm:p-8">
           <button onClick={() => { setIdempotencyKey(null); setStep("compose"); }} className="mb-5 inline-flex items-center gap-1 text-[0.8125rem] text-ink-muted hover:text-ink">
             <ChevronLeft size={14} /> Edit transfer
@@ -454,35 +444,14 @@ function TagSend() {
               {busy ? "Sending…" : `Send ${fmtAmount(n, asset)}`}
             </Button>
           </div>
-          <p className="mt-3 text-[0.6875rem] leading-relaxed text-ink-faint">
-            Internal transfers cannot be reversed once sent. Check the handle before confirming.
-          </p>
         </div>
 
-        <div className="panel h-fit p-6">
-          <div className="eyebrow">Before you send</div>
-          <ul className="mt-3 space-y-3">
-            {[
-              ["Handle, not email guess", "Confirm the @tag with the recipient. A transfer to the wrong handle cannot be recalled."],
-              ["Asset stays the same", "This moves the same asset. Use Convert for cross-asset movement."],
-              ["Settles instantly", "The transfer is recorded immediately and cannot be recalled."],
-            ].map(([t, d]) => (
-              <li key={t} className="flex gap-2.5">
-                <Info size={14} className="mt-0.5 shrink-0 text-ink-faint" />
-                <div>
-                  <div className="text-[0.8125rem] font-medium text-ink-2">{t}</div>
-                  <div className="text-[0.75rem] leading-relaxed text-ink-muted">{d}</div>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </div>
       </div>
     );
   }
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr]">
+    <div className="max-w-[42rem]">
       <form
         onSubmit={(e) => {
           e.preventDefault();
@@ -614,7 +583,7 @@ function CryptoSend() {
     return (
       <UnavailableState
         title="USDC withdrawals aren't available on this account"
-        reason="Crypto withdrawals are not enabled on this deployment. Your DamFi balances remain yours and internal transfers still work."
+        reason="Not available on this account."
         requirement={
           <a href={`mailto:${BRAND.supportEmail}`} className="link-underline font-medium text-[var(--bank-cta-text)]">
             Contact support
@@ -631,8 +600,7 @@ function CryptoSend() {
         actions={<><Button asChild variant="outline"><Link href="/app/activity">Track status</Link></Button><Button asChild><Link href="/app/send">Done</Link></Button></>}
         note={
           <Note tone="warning" title="Pending review">
-            Your USDC balance is reserved. The request is reviewed before it is submitted to Circle; it is not a completed
-            withdrawal until Circle reports success.
+            Your balance is reserved while this request is reviewed.
           </Note>
         }
       >
@@ -699,9 +667,9 @@ function CryptoSend() {
             className="mt-5"
             rows={[
               { label: "Withdrawal amount", value: `${quote.amount} USDC` },
-              { label: "DamFi fee", value: `${quote.fee} USDC`, hint: "Calculated by the active pricing rule" },
+              { label: "DamFi fee", value: `${quote.fee} USDC` },
               { label: "Reserved from balance", value: `${quote.total} USDC`, strong: true },
-              { label: "Network fee", value: "Paid by Circle Gas Station, not deducted here" },
+              { label: "Network fee", value: "Included" },
             ]}
           />
 
@@ -713,23 +681,11 @@ function CryptoSend() {
               {busy ? "Reserving…" : `Request ${fmtAmount(Number(quote.amount), "USDC")} withdrawal`}
             </Button>
           </div>
-          <p className="mt-3 text-[0.6875rem] leading-relaxed text-ink-faint">
-            Do not resubmit this request. A retry with the same idempotency key returns the original request.
-          </p>
         </div>
 
-        <div className="flex flex-col gap-5">
-          <Note tone="negative" title="Irreversible once sent">
-            On-chain transfers cannot be recalled. Send only USDC on {route?.label}. A transfer on the wrong network can be lost.
-          </Note>
-          <div className="panel p-5">
-            <div className="eyebrow">Address check</div>
-            <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-muted">
-              Confirm the first and last six characters with the recipient. Circle validates the address again before
-              submission.
-            </p>
-            <div className="num mt-3 break-all text-[0.75rem] text-ink-2">{address}</div>
-          </div>
+        <div className="panel h-fit p-5">
+          <div className="eyebrow">Destination</div>
+          <div className="num mt-2 break-all text-[0.75rem] text-ink-2">{address}</div>
         </div>
       </div>
     );
@@ -777,31 +733,19 @@ function CryptoSend() {
           available={available}
           onMax={() => setAmount(String(available))}
           error={tooMuch ? `You only have ${fmtAmount(available, "USDC")} available.` : null}
-          hint="The DamFi fee is shown before you confirm. The network fee is paid by the platform, not deducted from your amount."
+          hint="Fee is shown before confirmation."
         />
 
         {error ? <Note tone="negative" title="Withdrawal not requested">{error}</Note> : null}
         <Button type="submit" className="w-full" loading={busy} disabled={!address || !Number(amount) || tooMuch}>
           Review withdrawal <ArrowUpRight size={16} />
         </Button>
-        <p className="text-[0.6875rem] leading-relaxed text-ink-faint">
-          Withdrawals are reserved immediately, reviewed by DamFi, then submitted to Circle. The destination and amount cannot
-          be changed after submission.
-        </p>
       </div>
 
       <div className="flex flex-col gap-5">
-        <Note tone="negative" title="Irreversible">
-          On-chain transfers cannot be recalled. Send only USDC on {route?.label ?? "the selected network"}. A transfer on the
-          wrong network is lost.
-        </Note>
         <div className="panel p-5">
-          <div className="eyebrow">Address check</div>
-          <p className="mt-2 text-[0.8125rem] leading-relaxed text-ink-muted">
-            The address format is validated for the selected network before submission. Visual checks alone are not enough —
-            confirm the first and last six characters with the recipient.
-          </p>
-          {address ? <div className="num mt-3 break-all text-[0.75rem] text-ink-2">{address}</div> : null}
+          <div className="eyebrow">Destination</div>
+          {address ? <div className="num mt-2 break-all text-[0.75rem] text-ink-2">{address}</div> : <p className="mt-2 text-[0.75rem] text-ink-muted">Not entered.</p>}
         </div>
         <div className="panel p-5">
           <div className="eyebrow">Available now</div>

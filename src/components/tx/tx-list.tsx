@@ -7,7 +7,6 @@ import {
   ArrowUpRight,
   CircleDollarSign,
   ReceiptText,
-  Copy,
   Printer,
   Mail,
 } from "lucide-react";
@@ -18,7 +17,6 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Button } from "@/components/ui/button";
 import { StatusWord } from "@/components/finance/money";
 import type { TxRow } from "@/components/wallet-context";
-import { toast } from "sonner";
 
 const ICONS: Record<string, typeof ArrowDownLeft> = {
   deposit: ArrowDownLeft,
@@ -36,7 +34,6 @@ function metaLine(t: TxRow) {
   const bits: string[] = [];
   if (t.counterparty) bits.push(t.counterparty);
   if (typeof t.meta?.network === "string") bits.push(String(t.meta.network));
-  if (typeof t.meta?.reference === "string") bits.push(`Ref ${String(t.meta.reference)}`);
   return bits.join(" · ");
 }
 
@@ -159,36 +156,20 @@ function TxDetail({ t }: { t: TxRow }) {
     ["Type", titleCase(t.kind)],
     ["Asset", t.asset],
     ["Date", fmtDateTime(t.createdAt)],
-    ["Transaction ID", t.id],
   ];
   if (Number(t.fee) > 0) rows.push(["Fee", fmtAmount(Number(t.fee), t.asset as AssetCode)]);
   if (t.counterparty) rows.push(["Counterparty", t.counterparty]);
   const m = t.meta ?? {};
-  const labels: Record<string, string> = {
-    source: "Source",
-    reason: "Reason",
-    operator: "Operator",
-    environment: "Environment",
-    testOnly: "Sandbox only",
-  };
-  for (const key of ["network", "reference", "rate", "currency", "fiatAmount", "amountLocal", "note", "source", "reason", "operator", "environment", "testOnly"]) {
+  if (typeof m.txHash === "string" && m.txHash) rows.push(["Transaction hash", m.txHash]);
+  for (const key of ["network", "rate", "currency", "fiatAmount", "amountLocal", "note"]) {
     if (m[key] !== undefined && m[key] !== null && m[key] !== "") {
-      rows.push([labels[key] ?? titleCase(key), typeof m[key] === "boolean" ? (m[key] ? "Yes" : "No") : String(m[key])]);
+      rows.push([titleCase(key), String(m[key])]);
     }
   }
 
   const n = Number(t.amount);
   const incoming = n > 0;
   const category = ASSETS[t.asset as AssetCode]?.kind === "fiat" ? "Fiat" : "Crypto";
-
-  async function copyId() {
-    try {
-      await navigator.clipboard.writeText(t.id);
-      toast.success("Transaction ID copied");
-    } catch {
-      toast.error("Clipboard access was blocked");
-    }
-  }
 
   return (
     <div className="flex h-full flex-col">
@@ -211,7 +192,7 @@ function TxDetail({ t }: { t: TxRow }) {
           {rows.map(([k, v]) => (
             <div key={k} className="grid grid-cols-[7.5rem_minmax(0,1fr)] gap-4 py-3.5">
               <dt className="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-ink-muted">{k}</dt>
-              <dd className={cn("break-words text-right text-[0.8125rem] font-medium text-ink-2", k === "Transaction ID" && "mono break-all text-[0.6875rem]")}>
+              <dd className={cn("break-words text-right text-[0.8125rem] font-medium text-ink-2", k === "Transaction hash" && "mono break-all text-[0.6875rem]")}>
                 {v}
               </dd>
             </div>
@@ -221,9 +202,6 @@ function TxDetail({ t }: { t: TxRow }) {
 
       <div className="border-t border-[var(--line)] px-6 py-4">
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={copyId} className="flex-1">
-            <Copy size={13} /> Copy ID
-          </Button>
           <Button variant="outline" size="sm" onClick={() => window.print()} className="flex-1">
             <Printer size={13} /> Receipt
           </Button>

@@ -125,7 +125,7 @@ export default function SettingsPage() {
               <ShieldCheck size={14} className="text-[var(--bank-prestige-accent)]" />
               <div className="eyebrow">Current session</div>
             </div>
-            <p className="mt-3 text-[0.75rem] leading-relaxed text-ink-muted">Signed in in this browser with a secure session cookie.</p>
+            <p className="mt-3 text-[0.75rem] text-ink-muted">Signed in in this browser.</p>
             <div className="mt-4 flex flex-col gap-2 border-t border-[var(--line)] pt-4">
               <Button variant="outline" size="sm" onClick={() => signOut(true)} loading={signingOut}>
                 Sign out of all devices
@@ -147,14 +147,12 @@ export default function SettingsPage() {
             <div className="mt-5 border-t border-[var(--line)] pt-5">
               {kyc === "verified" ? (
                 <Note tone="positive" title="Verified">
-                  Your identity has been approved. USDC withdrawals can be requested; some destinations may require additional
-                  information.
+                  Your identity has been approved.
                 </Note>
               ) : (
                 <div className="space-y-4">
                   <p className="text-[0.8125rem] leading-relaxed text-ink-muted">
-                    Noah decides verification status. If hosted onboarding is available, you will be redirected to the provider;
-                    otherwise contact support. DamFi never marks an account verified on its own.
+                    Verification is completed during onboarding.
                   </p>
                   {kycError ? <Note tone="negative" title="Verification not started">{kycError}</Note> : null}
                   <div className="flex flex-wrap gap-2">
@@ -171,26 +169,7 @@ export default function SettingsPage() {
           </section>
 
           <section className="panel p-5 sm:p-6">
-            <SectionHeader title="Security" description="Session and access controls." />
-            <div className="mt-4 divide-y divide-[var(--line)] border-y border-[var(--line)]">
-              <div className="flex items-center justify-between gap-4 py-4">
-                <div className="flex items-start gap-3">
-                  <Laptop size={15} className="mt-0.5 text-ink-muted" />
-                  <div>
-                    <div className="text-[0.8125rem] font-semibold text-ink">Current session</div>
-                    <div className="mt-0.5 text-[0.75rem] text-ink-muted">Signed in in this browser · secure session cookie</div>
-                  </div>
-                </div>
-                <span className="tag border-positive/30 text-positive">Active</span>
-              </div>
-            </div>
-            <p className="mt-4 text-[0.6875rem] leading-relaxed text-ink-faint">
-              Signing out of all devices revokes every active session for your account.
-            </p>
-          </section>
-
-          <section className="panel p-5 sm:p-6">
-            <SectionHeader title="Appearance" description="Light or dark, following your system if you prefer." action={<ThemeToggle />} />
+            <SectionHeader title="Appearance" description="Theme." action={<ThemeToggle />} />
             <div className="mt-5 grid grid-cols-3 gap-2">
               {[
                 { id: "light", label: "Light", icon: Sun },
@@ -216,7 +195,7 @@ export default function SettingsPage() {
           </section>
 
           <section className="panel p-5 sm:p-6">
-            <SectionHeader title="Install the app" description="DamFi can be added to your home screen." />
+            <SectionHeader title="Install the app" description="Add to your home screen." />
             <div className="mt-4 border-t border-[var(--line)] pt-4">
               {install ? (
                 <Button
