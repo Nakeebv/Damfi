@@ -32,7 +32,7 @@ export default async function CircleTrackingPage() {
         <div className="overflow-x-auto">
           <table className="w-full min-w-[110rem] text-left text-[0.8125rem]">
             <thead className="border-b border-[var(--line)] text-ink-muted">
-              <tr>{["Network", "Direction", "Amount", "Circle state", "Chain state", "Block / slot", "Confirmations", "Gas used", "Fee (wei)", "Finality", "Hash", "Last lookup", "Error"].map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr>
+              <tr>{["Network", "Direction", "Amount", "Source", "Destination", "Circle state", "Chain state", "Block / slot", "Confirmations", "Gas used", "Fee (wei)", "Finality", "Hash", "Last lookup", "Error"].map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
               {rows.map((row) => (
@@ -40,6 +40,8 @@ export default async function CircleTrackingPage() {
                   <td className="p-3"><div>{row.blockchain}</div><div className="font-mono text-[0.5625rem] text-ink-muted">{row.transactionType ?? "—"}</div></td>
                   <td className="p-3">{row.transactionType ?? "—"}</td>
                   <td className="p-3 font-mono">{row.amount} {row.asset}</td>
+                  <td className="max-w-[13rem] break-all p-3 font-mono text-[0.5625rem]">{row.sourceAddress ?? "—"}</td>
+                  <td className="max-w-[13rem] break-all p-3 font-mono text-[0.5625rem]">{row.destinationAddress ?? "—"}</td>
                   <td className="p-3 font-mono text-[0.6875rem]">{row.state}</td>
                   <td className="p-3 font-mono text-[0.6875rem]">{row.chainState ?? "not tracked"}</td>
                   <td className="p-3 font-mono text-[0.6875rem]">{row.chainBlockNumber ?? row.chainSlot ?? "—"}</td>

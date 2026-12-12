@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { providerQuotes, providerWorkflows, transactions, users, virtualAccounts } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin-access";
 import { publicNoahConfig } from "@/lib/noah/config";
+import { AdminAction } from "../circle/action-button";
 
 export const dynamic = "force-dynamic";
 
@@ -163,6 +164,8 @@ export default async function NoahAdminPage() {
       </section>
 
       <div className="mt-6 flex flex-wrap gap-3">
+        <AdminAction label="Reconcile customers" path="/api/admin/noah/reconcile" body={{}} />
+        <Link href="/admin/noah/webhooks" className="link-underline text-[0.75rem] font-medium text-ink-2">Webhook events</Link>
         <Link href="/admin/circle" className="link-underline text-[0.75rem] font-medium text-ink-2">Circle operations</Link>
         <Link href="/admin/ledger" className="link-underline text-[0.75rem] font-medium text-ink-2">Ledger</Link>
       </div>

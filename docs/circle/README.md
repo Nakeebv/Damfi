@@ -54,3 +54,4 @@ is authorized by this documentation.
 | [authentication-and-configuration.md](./authentication-and-configuration.md) | Credential format, entity secret, server-only rule (superseded by the reference for variables) |
 | [official-product-research.md](./official-product-research.md) | Detailed official documentation research with source URLs |
 | [final-acceptance-report.md](./final-acceptance-report.md) | Previous implementation acceptance report (retained for history) |
+| [production-readiness.md](../production-readiness.md) | Sandbox, production, blocked and unavailable capability status |

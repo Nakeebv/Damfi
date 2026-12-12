@@ -99,6 +99,13 @@
       "when": 1797084258319,
       "tag": "0013_orange_annihilus",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797099706328,
+      "tag": "0014_tan_gladiator",
+      "breakpoints": true
     }
   ]
 }

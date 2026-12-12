@@ -7,6 +7,8 @@ const NAV = [
   ["/admin", "Overview"],
   ["/admin/circle", "Circle operations"],
   ["/admin/noah", "Noah fiat"],
+  ["/admin/noah/webhooks", "Noah webhooks"],
+  ["/admin/readiness", "Production readiness"],
   ["/admin/circle/configuration", "Configuration"],
   ["/admin/circle/capabilities", "Capabilities"],
   ["/admin/circle/security", "Security"],
