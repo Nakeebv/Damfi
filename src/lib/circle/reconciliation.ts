@@ -11,7 +11,8 @@ import {
 import { getCircleConfig } from "./config";
 import { networkByBlockchain } from "./catalog";
 import { getWalletBalances } from "./wallets";
-import { getTransaction } from "./transactions";
+import { walletsClient } from "./runtime";
+import { getTransaction, type CircleTransaction } from "./transactions";
 import { applyWithdrawalProviderState, syncWithdrawal } from "./withdrawals";
 import { applyInboundTransaction } from "./deposits";
 import { parseDecimal } from "@/lib/decimal";
@@ -25,6 +26,8 @@ import { parseDecimal } from "@/lib/decimal";
 export type ReconciliationSummary = {
   checkedWithdrawals: number;
   checkedDeposits: number;
+  discoveredProviderTransactions: number;
+  creditedDeposits: number;
   resumedOutbound: number;
   issuesOpened: number;
   providerLiabilities: string;
@@ -81,12 +84,48 @@ async function customerUsdcLiability(): Promise<bigint> {
   return rows.reduce((sum, row) => sum + parseDecimal(row.credit) - parseDecimal(row.debit), 0n);
 }
 
+/**
+ * List Circle transaction history for known wallet ids, following Link rel=next.
+ * The provider is the source of truth; this function does not create ledgers.
+ */
+async function listProviderTransactions(walletIds: string[]): Promise<CircleTransaction[]> {
+  if (walletIds.length === 0) return [];
+  const client = walletsClient();
+  const out: CircleTransaction[] = [];
+  let pageAfter: string | null = null;
+  for (let page = 0; page < 20; page += 1) {
+    const response: { data: { data?: { transactions?: CircleTransaction[] } }; headers: Headers } = await client.getWithMeta<{ data?: { transactions?: CircleTransaction[] } }>("/v1/w3s/transactions", {
+      query: {
+        walletIds: walletIds.join(","),
+        includeAll: "true",
+        pageSize: 50,
+        order: "DESC",
+        ...(pageAfter ? { pageAfter } : {}),
+      },
+    });
+    out.push(...(response.data?.data?.transactions ?? []));
+    const link: string | null = response.headers.get("link");
+    const next: string | null = link?.match(/<([^>]+)>;\s*rel="next"/)?.[1] ?? null;
+    if (!next) break;
+    try {
+      const url: URL = new URL(next);
+      pageAfter = url.searchParams.get("pageAfter");
+    } catch {
+      break;
+    }
+    if (!pageAfter) break;
+  }
+  return out;
+}
+
 export async function runCircleReconciliation(_actorEmail: string): Promise<ReconciliationSummary> {
   const config = getCircleConfig();
   const notes: string[] = [];
   let issuesOpened = 0;
   let checkedWithdrawals = 0;
   let checkedDeposits = 0;
+  let discoveredProviderTransactions = 0;
+  let creditedDeposits = 0;
   let resumedOutbound = 0;
 
   const pendingWithdrawals = await db
@@ -124,6 +163,66 @@ export async function runCircleReconciliation(_actorEmail: string): Promise<Reco
           entityId: withdrawal.id,
           providerRef: withdrawal.circleTransactionId,
           detail: `Circle status could not be read: ${error instanceof Error ? error.message : "unknown error"}`,
+        })
+      ) issuesOpened += 1;
+    }
+  }
+
+  // Provider transaction discovery. Webhooks can be missed (not yet subscribed,
+  // endpoint outage, delivery failure); list Circle history for every known
+  // wallet and run the same authoritative validation as a webhook.
+  const allWallets = await db.select().from(circleWallets).limit(500);
+  const walletById = new Map(allWallets.map((wallet) => [wallet.circleWalletId, wallet]));
+  if (allWallets.length === 500) notes.push("Provider transaction discovery capped at 500 wallets.");
+
+  const providerTransactions = await listProviderTransactions(allWallets.map((wallet) => wallet.circleWalletId)).catch((error) => {
+    notes.push(`Provider transaction discovery unavailable: ${error instanceof Error ? error.message : "unknown error"}`);
+    return [] as CircleTransaction[];
+  });
+  discoveredProviderTransactions = providerTransactions.length;
+
+  for (const provider of providerTransactions) {
+    const wallet = provider.walletId ? walletById.get(provider.walletId) : undefined;
+    if (!wallet) {
+      if (provider.transactionType === "INBOUND" && provider.walletId) {
+        if (
+          await openIssue({
+            kind: "unmatched_circle_wallet",
+            severity: "high",
+            entityType: "circle_transaction",
+            providerRef: provider.id,
+            detail: `Circle inbound transaction ${provider.id} belongs to wallet ${provider.walletId}, which has no DamFi mapping. No customer was credited.`,
+          })
+        ) issuesOpened += 1;
+      }
+      continue;
+    }
+
+    try {
+      if (provider.transactionType === "INBOUND") {
+        checkedDeposits += 1;
+        const result = await applyInboundTransaction(provider);
+        if (result.status === "credited") creditedDeposits += 1;
+      } else if (provider.transactionType === "OUTBOUND" && provider.id) {
+        const [withdrawal] = await db
+          .select()
+          .from(withdrawalRequests)
+          .where(eq(withdrawalRequests.circleTransactionId, provider.id))
+          .limit(1);
+        if (withdrawal) {
+          checkedWithdrawals += 1;
+          const result = await applyWithdrawalProviderState(withdrawal.id, provider);
+          if (result !== "ignored") resumedOutbound += 1;
+        }
+      }
+    } catch (error) {
+      if (
+        await openIssue({
+          kind: "provider_transaction_processing_failed",
+          severity: "high",
+          entityType: "circle_transaction",
+          providerRef: provider.id,
+          detail: `Provider transaction could not be processed: ${error instanceof Error ? error.message : "unknown error"}`,
         })
       ) issuesOpened += 1;
     }
@@ -224,6 +323,8 @@ export async function runCircleReconciliation(_actorEmail: string): Promise<Reco
   return {
     checkedWithdrawals,
     checkedDeposits,
+    discoveredProviderTransactions,
+    creditedDeposits,
     resumedOutbound,
     issuesOpened,
     providerLiabilities: (Number(liabilities) / 1e18).toFixed(6),

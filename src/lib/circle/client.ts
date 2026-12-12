@@ -40,7 +40,12 @@ export function createCircleClient(options: CircleClientOptions) {
   const timeoutMs = options.timeoutMs ?? 20_000;
   const getAttempts = Math.max(1, Math.min(options.retryAttempts ?? 3, 5));
 
-  async function request<T>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, opts: CircleRequestOptions = {}): Promise<T> {
+  async function request<T>(
+    method: "GET" | "POST" | "PUT" | "DELETE",
+    path: string,
+    opts: CircleRequestOptions = {},
+    includeHeaders = false,
+  ): Promise<T | { data: T; headers: Headers }> {
     if (!path.startsWith("/")) throw new CircleError("Circle path must be absolute", { code: "circle_invalid_path" });
 
     const url = new URL(path, baseUrl);
@@ -112,7 +117,7 @@ export function createCircleClient(options: CircleClientOptions) {
           });
         }
 
-        return json as T;
+        return includeHeaders ? { data: json as T, headers: response.headers } : (json as T);
       } catch (error) {
         if (error instanceof CircleError) throw error;
         console.error(
@@ -152,10 +157,12 @@ export function createCircleClient(options: CircleClientOptions) {
 
   return {
     request,
-    get: <T>(path: string, opts?: Omit<CircleRequestOptions, "body">) => request<T>("GET", path, opts),
-    post: <T>(path: string, opts?: CircleRequestOptions) => request<T>("POST", path, opts),
-    put: <T>(path: string, opts?: CircleRequestOptions) => request<T>("PUT", path, opts),
-    delete: <T>(path: string, opts?: CircleRequestOptions) => request<T>("DELETE", path, opts),
+    get: <T>(path: string, opts?: Omit<CircleRequestOptions, "body">) => request<T>("GET", path, opts) as Promise<T>,
+    getWithMeta: <T>(path: string, opts?: Omit<CircleRequestOptions, "body">) =>
+      request<T>("GET", path, opts, true) as Promise<{ data: T; headers: Headers }>,
+    post: <T>(path: string, opts?: CircleRequestOptions) => request<T>("POST", path, opts) as Promise<T>,
+    put: <T>(path: string, opts?: CircleRequestOptions) => request<T>("PUT", path, opts) as Promise<T>,
+    delete: <T>(path: string, opts?: CircleRequestOptions) => request<T>("DELETE", path, opts) as Promise<T>,
   };
 }
 

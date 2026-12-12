@@ -62,7 +62,16 @@ type CircleData = {
     createDate: string;
     txStatus: string | null;
   }[];
-  withdrawals: { id: string; network: string; amount: string; status: string; requestedAt: string }[];
+  withdrawals: {
+    id: string;
+    network: string;
+    amount: string;
+    status: string;
+    requestedAt: string;
+    providerState?: string | null;
+    txHash?: string | null;
+    networkFee?: string | null;
+  }[];
 };
 
 export default function WalletPage() {
@@ -421,6 +430,12 @@ export default function WalletPage() {
                       <div className="mt-0.5 font-mono text-[0.5625rem] uppercase tracking-[0.06em] text-ink-muted">
                         {new Date(withdrawal.requestedAt).toLocaleDateString()} · {withdrawal.status.replaceAll("_", " ")}
                       </div>
+                      {withdrawal.txHash ? (
+                        <div className="mt-0.5 break-all font-mono text-[0.5625rem] text-ink-muted">{withdrawal.txHash}</div>
+                      ) : null}
+                      {withdrawal.networkFee ? (
+                        <div className="mt-0.5 font-mono text-[0.5625rem] text-ink-muted">Network fee {withdrawal.networkFee} USDC</div>
+                      ) : null}
                     </div>
                     <div className="text-right">
                       <div className="num text-[0.8125rem] font-semibold text-ink">−{withdrawal.amount} USDC</div>

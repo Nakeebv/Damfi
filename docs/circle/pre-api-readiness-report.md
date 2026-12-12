@@ -200,7 +200,7 @@ The old `verify-integrity` deleted all transactions/balances for shared test use
 | `npm run lint` | Pass |
 | `npm run build` | Pass |
 | `npm run test:unit` | 66/66 pass (14 files) |
-| `npm run test:integration` (isolated DB) | 12/12 pass (serialized on the shared disposable DB) |
+| `npm run test:integration` (isolated DB) | 13/13 pass (serialized; includes missed-deposit discovery) |
 | `npm run verify:env` | 22/22 pass |
 | `npm run verify:readiness` | 18/18 pass |
 | `npm run verify:integrity:guard` | 4/4 pass |

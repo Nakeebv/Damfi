@@ -66,14 +66,15 @@ A temporary public HTTPS staging tunnel (`ngrok`) exposed the local app and answ
 - Provider notification types: `*` (unrestricted); DamFi filters to transaction events
 - Enabled: true
 - Persisted in `circle_webhook_subscriptions` (migration 0011)
-- Actual delivery: `webhooks.test`, signature verified, status `ignored`
+- Actual delivery: `webhooks.test` ignored; transaction inbound/outbound events processed
 
 After registration, Circle delivered a **real `webhooks.test` event** to the endpoint. DamFi persisted it, verified its
 signature against the raw body, and marked it `ignored` (it is a test event with no financial transaction). This is actual
 provider delivery/signature evidence.
 
-No transaction event has been delivered because no funded transaction could be created. `transactions.*` processing and
-deduplication remain covered by unit/integration tests, not a live transaction.
+Real `transactions.outbound` and `transactions.inbound` events were delivered for the withdrawal and the destination
+wallet. Signature verification succeeded, events were processed, and replay of a processed event was rejected as a
+duplicate.
 
 The tunnel is for sandbox verification only, not the permanent production deployment architecture.
 

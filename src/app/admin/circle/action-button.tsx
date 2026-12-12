@@ -71,12 +71,12 @@ export function RunReconciliation() {
     setError(null);
     setMessage(null);
     try {
-      const result = await api<{ summary: { checkedWithdrawals: number; checkedDeposits: number; issuesOpened: number; providerBalanceCovered: boolean } }>(
+      const result = await api<{ summary: { checkedWithdrawals: number; checkedDeposits: number; discoveredProviderTransactions: number; creditedDeposits: number; issuesOpened: number; providerBalanceCovered: boolean } }>(
         "/api/admin/circle/reconciliation",
         { method: "POST", body: {} },
       );
       setMessage(
-        `Checked ${result.summary.checkedWithdrawals} withdrawal(s) and ${result.summary.checkedDeposits} deposit(s); ${result.summary.issuesOpened} new exception(s).`,
+        `Discovered ${result.summary.discoveredProviderTransactions} provider transaction(s), credited ${result.summary.creditedDeposits} deposit(s), checked ${result.summary.checkedWithdrawals} withdrawal(s); ${result.summary.issuesOpened} new exception(s).`,
       );
       router.refresh();
     } catch (e) {

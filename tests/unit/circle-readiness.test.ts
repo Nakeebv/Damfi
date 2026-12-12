@@ -61,7 +61,7 @@ function db(overrides: Partial<DatabaseFacts> = {}): DatabaseFacts {
   return {
     connected: true,
     tables: Object.fromEntries(REQUIRED_CIRCLE_TABLES.map((table) => [table, true])),
-    migrationCount: 10,
+    migrationCount: 12,
     customerWallets: 0,
     treasuryWallets: 0,
     error: null,

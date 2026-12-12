@@ -120,12 +120,13 @@ export const REQUIRED_CIRCLE_TABLES = [
   "withdrawal_requests",
   "circle_reconciliation_issues",
   "circle_wallet_creation_requests",
+  "circle_webhook_subscriptions",
   "circle_mint_bank_accounts",
   "circle_mint_deposits",
 ] as const;
 
-/** drizzle/0009 adds persisted wallet-creation attempts; later migrations keep this true. */
-export const REQUIRED_MIGRATION_COUNT = 10;
+/** drizzle/0011 adds persisted webhook subscriptions; later migrations keep this true. */
+export const REQUIRED_MIGRATION_COUNT = 12;
 
 const cap = (input: {
   id: string;

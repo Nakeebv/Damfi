@@ -110,12 +110,23 @@ export async function listCustomerCreationRequests(userId: string): Promise<Wall
 
 export async function listCustomerWithdrawals(userId: string, limit = 50) {
   const rows = await db
-    .select()
+    .select({
+      request: withdrawalRequests,
+      providerState: circleTransactions.state,
+      txHash: circleTransactions.txHash,
+      networkFee: circleTransactions.networkFee,
+    })
     .from(withdrawalRequests)
+    .leftJoin(circleTransactions, eq(circleTransactions.circleTransactionId, withdrawalRequests.circleTransactionId))
     .where(eq(withdrawalRequests.userId, userId))
     .orderBy(desc(withdrawalRequests.requestedAt))
     .limit(limit);
-  return rows.map(publicWithdrawal);
+  return rows.map(({ request, providerState, txHash, networkFee }) => ({
+    ...publicWithdrawal(request),
+    providerState,
+    txHash,
+    networkFee,
+  }));
 }
 
 export type { CustomerWalletRecord };

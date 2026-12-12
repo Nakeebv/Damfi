@@ -515,7 +515,12 @@ export async function applyWithdrawalProviderState(
     .where(eq(withdrawalRequests.id, withdrawalId));
   await db
     .update(circleTransactions)
-    .set({ state: provider.state, lastSyncedAt: new Date() })
+    .set({
+      state: provider.state,
+      txHash: provider.txHash ?? null,
+      networkFee: provider.networkFee ?? null,
+      lastSyncedAt: new Date(),
+    })
     .where(eq(circleTransactions.circleTransactionId, provider.id));
   return "updated";
 }
