@@ -85,6 +85,13 @@ export async function listCustomerDeposits(userId: string, limit = 50) {
       blockchain: circleTransactions.blockchain,
       amount: circleTransactions.amount,
       txHash: circleTransactions.txHash,
+      chainState: circleTransactions.chainState,
+      chainBlockNumber: circleTransactions.chainBlockNumber,
+      chainConfirmations: circleTransactions.chainConfirmations,
+      chainRequiredConfirmations: circleTransactions.chainRequiredConfirmations,
+      chainFinalized: circleTransactions.chainFinalized,
+      chainCommitment: circleTransactions.chainCommitment,
+      chainSlot: circleTransactions.chainSlot,
       createDate: circleTransactions.firstSeenAt,
       transactionId: circleTransactions.transactionId,
       txStatus: transactions.status,
@@ -115,17 +122,25 @@ export async function listCustomerWithdrawals(userId: string, limit = 50) {
       providerState: circleTransactions.state,
       txHash: circleTransactions.txHash,
       networkFee: circleTransactions.networkFee,
+      chainState: circleTransactions.chainState,
+      chainBlockNumber: circleTransactions.chainBlockNumber,
+      chainConfirmations: circleTransactions.chainConfirmations,
+      chainRequiredConfirmations: circleTransactions.chainRequiredConfirmations,
+      chainFinalized: circleTransactions.chainFinalized,
+      chainCommitment: circleTransactions.chainCommitment,
+      chainSlot: circleTransactions.chainSlot,
     })
     .from(withdrawalRequests)
     .leftJoin(circleTransactions, eq(circleTransactions.circleTransactionId, withdrawalRequests.circleTransactionId))
     .where(eq(withdrawalRequests.userId, userId))
     .orderBy(desc(withdrawalRequests.requestedAt))
     .limit(limit);
-  return rows.map(({ request, providerState, txHash, networkFee }) => ({
+  return rows.map(({ request, providerState, txHash, networkFee, ...chain }) => ({
     ...publicWithdrawal(request),
     providerState,
     txHash,
     networkFee,
+    ...chain,
   }));
 }
 

@@ -59,6 +59,13 @@ type CircleData = {
     network: string;
     amount: string;
     txHash: string | null;
+    chainState: string | null;
+    chainBlockNumber: number | null;
+    chainConfirmations: number | null;
+    chainRequiredConfirmations: number | null;
+    chainFinalized: boolean;
+    chainCommitment: string | null;
+    chainSlot: number | null;
     createDate: string;
     txStatus: string | null;
   }[];
@@ -71,8 +78,35 @@ type CircleData = {
     providerState?: string | null;
     txHash?: string | null;
     networkFee?: string | null;
+    chainState?: string | null;
+    chainBlockNumber?: number | null;
+    chainConfirmations?: number | null;
+    chainRequiredConfirmations?: number | null;
+    chainFinalized?: boolean;
+    chainCommitment?: string | null;
+    chainSlot?: number | null;
   }[];
 };
+
+function chainProgress(chain: {
+  state?: string | null;
+  confirmations?: number | null;
+  requiredConfirmations?: number | null;
+  blockNumber?: number | null;
+  commitment?: string | null;
+  slot?: number | null;
+} | undefined | null) {
+  if (!chain?.state) return "Blockchain status pending";
+  if (chain.state === "finalized") return "Finalized";
+  if (chain.state === "failed") return "Failed on-chain";
+  if (chain.state === "reorged") return "Reorg detected";
+  if (chain.state === "pending") return "Pending";
+  if (chain.confirmations !== null && chain.confirmations !== undefined) {
+    return `Confirming ${chain.confirmations}/${chain.requiredConfirmations ?? "—"} · Block ${chain.blockNumber ?? "—"}`;
+  }
+  if (chain.state === "included") return `Included · Slot ${chain.slot ?? "—"}`;
+  return chain.state;
+}
 
 export default function WalletPage() {
   const { wallet, loading, error, reload } = useWallet();
@@ -406,6 +440,9 @@ export default function WalletPage() {
                       <div className="mt-0.5 font-mono text-[0.5625rem] uppercase tracking-[0.06em] text-ink-muted">
                         {new Date(deposit.createDate).toLocaleDateString()} · {deposit.txHash ? `${deposit.txHash.slice(0, 10)}…` : "awaiting hash"}
                       </div>
+                      <div className="mt-0.5 text-[0.625rem] text-ink-muted">
+                        {chainProgress({ state: deposit.chainState, confirmations: deposit.chainConfirmations, requiredConfirmations: deposit.chainRequiredConfirmations, blockNumber: deposit.chainBlockNumber, commitment: deposit.chainCommitment, slot: deposit.chainSlot })}
+                      </div>
                     </div>
                     <div className="text-right">
                       <div className="num text-[0.8125rem] font-semibold text-positive">+{deposit.amount} USDC</div>
@@ -428,6 +465,9 @@ export default function WalletPage() {
                       {withdrawal.networkFee ? (
                         <div className="mt-0.5 font-mono text-[0.5625rem] text-ink-muted">Network fee {withdrawal.networkFee} USDC</div>
                       ) : null}
+                      <div className="mt-0.5 text-[0.625rem] text-ink-muted">
+                        {chainProgress({ state: withdrawal.chainState, confirmations: withdrawal.chainConfirmations, requiredConfirmations: withdrawal.chainRequiredConfirmations, blockNumber: withdrawal.chainBlockNumber, commitment: withdrawal.chainCommitment, slot: withdrawal.chainSlot })}
+                      </div>
                     </div>
                     <div className="text-right">
                       <div className="num text-[0.8125rem] font-semibold text-ink">−{withdrawal.amount} USDC</div>

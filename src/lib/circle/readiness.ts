@@ -127,7 +127,7 @@ export const REQUIRED_CIRCLE_TABLES = [
 ] as const;
 
 /** drizzle/0011 adds persisted webhook subscriptions; later migrations keep this true. */
-export const REQUIRED_MIGRATION_COUNT = 13;
+export const REQUIRED_MIGRATION_COUNT = 14;
 
 const cap = (input: {
   id: string;

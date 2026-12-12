@@ -15,6 +15,7 @@ is authorized by this documentation.
 | [sandbox-live-verification.md](./sandbox-live-verification.md) | Actual Circle sandbox wallet creation, addresses, balances, faucet and webhook evidence |
 | [reconciliation.md](./reconciliation.md) | Provider transaction discovery, missed-deposit recovery and actual deposit/withdrawal evidence |
 | [treasury-withdrawals.md](./treasury-withdrawals.md) | Network-specific DamFi treasury funding, liquidity, concurrency and live Base/Ethereum evidence |
+| [blockchain-tracking.md](./blockchain-tracking.md) | Chain observations, confirmations, finality, polling and provider limitations |
 | [configuration-reference.md](./configuration-reference.md) | Every environment variable and dependency actually used |
 | [credential-inventory.md](./credential-inventory.md) | Recovered credentials, locations, formats and remaining gaps (no values) |
 | [configuration-reconciliation.md](./configuration-reconciliation.md) | Old project → current variable mapping, host correction and SDK decision |

@@ -12,6 +12,7 @@ const NAV = [
   ["/admin/circle/security", "Security"],
   ["/admin/circle/wallets", "Wallets"],
   ["/admin/circle/liquidity", "Treasury"],
+  ["/admin/circle/tracking", "Tracking"],
   ["/admin/circle/withdrawals", "Withdrawals"],
   ["/admin/circle/webhooks", "Webhooks"],
   ["/admin/circle/reconciliation", "Reconciliation"],

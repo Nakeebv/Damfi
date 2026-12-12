@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
   check,
   index,
@@ -476,6 +477,22 @@ export const circleTransactions = pgTable(
     txHash: text("tx_hash"),
     networkFee: text("network_fee"),
     failureReason: text("failure_reason"),
+    // Blockchain observation is deliberately separate from Circle's state.
+    chainState: text("chain_state"), // submitted | pending | included | confirming | finalized | failed | reorged
+    chainBlockNumber: bigint("chain_block_number", { mode: "number" }),
+    chainBlockHash: text("chain_block_hash"),
+    chainConfirmations: integer("chain_confirmations"),
+    chainRequiredConfirmations: integer("chain_required_confirmations"),
+    chainFinalized: boolean("chain_finalized").notNull().default(false),
+    chainCommitment: text("chain_commitment"),
+    chainSlot: bigint("chain_slot", { mode: "number" }),
+    chainLogIndex: integer("chain_log_index"),
+    chainGasUsed: text("chain_gas_used"),
+    chainFee: text("chain_fee"),
+    chainFailureReason: text("chain_failure_reason"),
+    chainLastCheckedAt: timestamp("chain_last_checked_at", { withTimezone: true }),
+    chainObservedAt: timestamp("chain_observed_at", { withTimezone: true }),
+    chainEvidence: jsonb("chain_evidence").$type<Record<string, unknown>>().notNull().default({}),
     // DamFi transaction created for this provider transaction, when one exists.
     transactionId: uuid("transaction_id").references(() => transactions.id, { onDelete: "restrict" }),
     webhookEventId: text("webhook_event_id"),
@@ -488,6 +505,7 @@ export const circleTransactions = pgTable(
     uniqueIndex("circle_transactions_circle_id_key").on(t.circleTransactionId),
     index("circle_transactions_user_idx").on(t.userId, t.firstSeenAt),
     index("circle_transactions_state_idx").on(t.state),
+    index("circle_transactions_chain_track_idx").on(t.chainFinalized, t.chainLastCheckedAt),
   ],
 );
 

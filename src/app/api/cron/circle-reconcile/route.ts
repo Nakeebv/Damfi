@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { runCircleReconciliation } from "@/lib/circle/reconciliation";
 import { getCircleCapabilities } from "@/lib/circle/capabilities";
+import { runChainTracking } from "@/lib/chains/tracker";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +32,8 @@ async function handle(req: Request) {
   }
 
   const summary = await runCircleReconciliation("cron");
-  return NextResponse.json({ ok: true, summary });
+  const chain = await runChainTracking(100);
+  return NextResponse.json({ ok: true, summary, chain });
 }
 
 export const GET = handle;

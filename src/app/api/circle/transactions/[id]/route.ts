@@ -8,6 +8,7 @@ import { getCircleCapabilities } from "@/lib/circle/capabilities";
 import { getOwnWithdrawal, publicWithdrawal, syncWithdrawal } from "@/lib/circle/withdrawals";
 import { circleExplorerUrl, networkByBlockchain } from "@/lib/circle/catalog";
 import { getCircleConfig } from "@/lib/circle/config";
+import { publicChainView } from "@/lib/chains/tracker";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export const GET = route(async (_req: Request, ctx: { params: Promise<{ id: stri
     const network = networkByBlockchain(row.blockchain, config.environment);
     const [provider] = row.circleTransactionId
       ? await db
-          .select({ txHash: circleTransactions.txHash, state: circleTransactions.state })
+          .select()
           .from(circleTransactions)
           .where(eq(circleTransactions.circleTransactionId, row.circleTransactionId))
           .limit(1)
@@ -46,6 +47,7 @@ export const GET = route(async (_req: Request, ctx: { params: Promise<{ id: stri
       withdrawal: publicWithdrawal(row),
       providerState: provider?.state ?? null,
       txHash: provider?.txHash ?? null,
+      chain: provider ? publicChainView(provider) : null,
       explorerUrl: provider?.txHash && network ? circleExplorerUrl(network.id, provider.txHash) : null,
       reconciled: live,
     });
@@ -73,6 +75,7 @@ export const GET = route(async (_req: Request, ctx: { params: Promise<{ id: stri
       firstSeenAt: deposit.firstSeenAt,
       completedAt: deposit.completedAt,
     },
+    chain: publicChainView(deposit),
     explorerUrl: deposit.txHash && network ? circleExplorerUrl(network.id, deposit.txHash) : null,
   });
 });
