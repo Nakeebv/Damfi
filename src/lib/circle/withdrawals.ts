@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { circleTransactions, circleWallets, transactions, withdrawalRequests } from "@/db/schema";
+import { circleReconciliationIssues, circleTransactions, circleWallets, transactions, withdrawalRequests } from "@/db/schema";
 import type { SessionUser } from "@/lib/auth";
 import { ApiError } from "@/lib/http";
 import { credit, debit, record } from "@/lib/ledger";
@@ -10,7 +10,7 @@ import { getActivePricing, type PricingRule } from "@/lib/pricing";
 import { getCircleConfig, isCircleWalletMutationsEnabled, isCircleWithdrawalsEnabled } from "./config";
 import { circleAssetPrecision, circleNetworkById, circleTokenId, validateCircleAddress } from "./catalog";
 import { CircleError, isDefinitiveCircleRejection } from "./errors";
-import { ensureCustomerWallet, findTreasuryWallet, getWalletBalances } from "./wallets";
+import { findTreasuryWallet, getWalletBalances, listCustomerWallets } from "./wallets";
 import { createTransfer, getTransaction, type CircleTransaction } from "./transactions";
 import { releaseCircleWithdrawal, reserveCircleWithdrawal, settleCircleWithdrawal } from "./ledger";
 
@@ -51,6 +51,98 @@ export type CreateWithdrawalInput = {
   amount: string;
   idempotencyKey: string;
 };
+
+export type WithdrawalLiquidity = {
+  network: string;
+  label: string;
+  available: string;
+  source: "treasury" | "customer" | null;
+  withdrawable: boolean;
+  reason: string | null;
+};
+
+/**
+ * Read-only network liquidity preflight from actual provider balances. Never
+ * creates a wallet, reservation or withdrawal.
+ */
+export async function getWithdrawalLiquidity(userId: string, networkId: string): Promise<WithdrawalLiquidity> {
+  const config = getCircleConfig();
+  const network = circleNetworkById(networkId);
+  if (!network) {
+    return { network: networkId, label: networkId, available: "0", source: null, withdrawable: false, reason: "Unsupported network." };
+  }
+  const blockchain = network.blockchain[config.environment];
+  const tokenId = circleTokenId("USDC", network.id, config.environment);
+  if (!tokenId) {
+    return { network: network.id, label: network.label, available: "0", source: null, withdrawable: false, reason: `${network.label} withdrawals are temporarily unavailable.` };
+  }
+
+  const min = parseDecimal(WITHDRAWAL_MIN);
+  const read = (rows: Awaited<ReturnType<typeof getWalletBalances>>) => {
+    const token = rows.find((row) => row.tokenId === tokenId);
+    return token ? parseDecimal(token.amount) : 0n;
+  };
+
+  try {
+    const treasury = await findTreasuryWallet(blockchain);
+    if (treasury) {
+      const available = read(await getWalletBalances(treasury.circleWalletId));
+      if (available >= min) {
+        return { network: network.id, label: network.label, available: formatUnits(available, 6), source: "treasury", withdrawable: true, reason: null };
+      }
+    }
+
+    const customerWallet = (await listCustomerWallets(userId)).find((wallet) => wallet.blockchain === blockchain);
+    if (!customerWallet) {
+      return { network: network.id, label: network.label, available: "0", source: null, withdrawable: false, reason: `Create your ${network.label} wallet first.` };
+    }
+    const available = read(await getWalletBalances(customerWallet.circleWalletId));
+    if (available >= min) {
+      return { network: network.id, label: network.label, available: formatUnits(available, 6), source: "customer", withdrawable: true, reason: null };
+    }
+    return {
+      network: network.id,
+      label: network.label,
+      available: "0",
+      source: "customer",
+      withdrawable: false,
+      reason: `${network.label} withdrawals are temporarily unavailable. Your balance has not been deducted.`,
+    };
+  } catch {
+    return {
+      network: network.id,
+      label: network.label,
+      available: "0",
+      source: null,
+      withdrawable: false,
+      reason: `${network.label} withdrawals are temporarily unavailable. Your balance has not been deducted.`,
+    };
+  }
+}
+
+async function recordPreflightFailure(input: {
+  userId: string;
+  network: ReturnType<typeof circleNetworkById>;
+  available: string;
+}): Promise<void> {
+  if (!input.network) return;
+  const providerRef = `withdrawal-preflight:${input.network.id}:${input.userId}`;
+  const [existing] = await db
+    .select({ id: circleReconciliationIssues.id })
+    .from(circleReconciliationIssues)
+    .where(and(eq(circleReconciliationIssues.kind, "withdrawal_preflight_unavailable"), eq(circleReconciliationIssues.providerRef, providerRef), eq(circleReconciliationIssues.status, "open")))
+    .limit(1);
+  if (existing) return;
+  await db.insert(circleReconciliationIssues).values({
+    environment: getCircleConfig().environment,
+    kind: "withdrawal_preflight_unavailable",
+    severity: "medium",
+    entityType: "customer_network",
+    entityId: input.userId,
+    providerRef,
+    detail: `${input.network.label} source wallet has ${input.available} USDC available; no withdrawal was reserved.`,
+  });
+}
 
 export async function createWithdrawalRequest(input: CreateWithdrawalInput): Promise<{
   withdrawal: WithdrawalRequestRow;
@@ -112,19 +204,22 @@ export async function createWithdrawalRequest(input: CreateWithdrawalInput): Pro
     available = tokenBalance ? parseDecimal(tokenBalance.amount) : 0n;
   }
   if (!source || available < amount) {
-    const customerWallet = await ensureCustomerWallet(input.user.id, network.id);
-    const balances = await getWalletBalances(customerWallet.circleWalletId);
-    const tokenBalance = balances.find((row) => row.tokenId === tokenId);
-    const customerAvailable = tokenBalance ? parseDecimal(tokenBalance.amount) : 0n;
-    if (customerAvailable >= amount) {
-      source = customerWallet;
-      available = customerAvailable;
+    const customerWallet = (await listCustomerWallets(input.user.id)).find((wallet) => wallet.blockchain === blockchain);
+    if (customerWallet) {
+      const balances = await getWalletBalances(customerWallet.circleWalletId);
+      const tokenBalance = balances.find((row) => row.tokenId === tokenId);
+      const customerAvailable = tokenBalance ? parseDecimal(tokenBalance.amount) : 0n;
+      if (customerAvailable >= amount) {
+        source = customerWallet;
+        available = customerAvailable;
+      }
     }
   }
   if (!source || available < amount) {
+    await recordPreflightFailure({ userId: input.user.id, network, available: formatUnits(available, 6) }).catch(() => undefined);
     throw new ApiError(
       409,
-      "This withdrawal can't be processed yet because provider liquidity for this network is being replenished. No money has moved.",
+      `${network.label} withdrawals are temporarily unavailable. Your balance has not been deducted.`,
       "provider_liquidity",
     );
   }

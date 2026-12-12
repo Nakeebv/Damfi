@@ -531,7 +531,16 @@ const ASSET_CODES_ALL: AssetCode[] = ["USD", "EUR", "USDC", "BTC", "ETH"];
 /* ------------------------------------------------------------------ */
 type CircleData = {
   circle: { environment: string; wallets: boolean; deposits: boolean; withdrawals: boolean; mint: boolean; cpn: boolean };
-  routes: { id: string; label: string; blockchain: string; addressKind: "evm" | "sol"; asset: string }[];
+  routes: {
+    id: string;
+    label: string;
+    blockchain: string;
+    addressKind: "evm" | "sol";
+    asset: string;
+    withdrawable?: boolean;
+    available?: string;
+    reason?: string | null;
+  }[];
 };
 
 type Quote = { amount: string; fee: string; total: string; min: string; max: string; network: string; blockchain: string };
@@ -561,7 +570,7 @@ function CryptoSend() {
   const [idempotencyKey, setIdempotencyKey] = useState<string | null>(null);
 
   useEffect(() => {
-    api<CircleData>("/api/circle/wallet")
+    api<CircleData>("/api/circle/wallet?liquidity=1")
       .then((next) => {
         setData(next);
         if (next.routes.length && !next.routes.some((r) => r.id === network)) setNetwork(next.routes[0].id);
@@ -669,7 +678,6 @@ function CryptoSend() {
               { label: "Withdrawal amount", value: `${quote.amount} USDC` },
               { label: "DamFi fee", value: `${quote.fee} USDC` },
               { label: "Reserved from balance", value: `${quote.total} USDC`, strong: true },
-              { label: "Network fee", value: "Included" },
             ]}
           />
 
@@ -712,6 +720,10 @@ function CryptoSend() {
           </Field>
         </div>
 
+        {route?.withdrawable === false ? (
+          <Note tone="neutral" title="Withdrawals unavailable">{route.reason}</Note>
+        ) : null}
+
         <Field label="Wallet address" htmlFor="caddr" hint={`A ${route?.label ?? ""} USDC address`}>
           <Input
             id="caddr"
@@ -737,7 +749,7 @@ function CryptoSend() {
         />
 
         {error ? <Note tone="negative" title="Withdrawal not requested">{error}</Note> : null}
-        <Button type="submit" className="w-full" loading={busy} disabled={!address || !Number(amount) || tooMuch}>
+        <Button type="submit" className="w-full" loading={busy} disabled={!address || !Number(amount) || tooMuch || route?.withdrawable === false}>
           Review withdrawal <ArrowUpRight size={16} />
         </Button>
       </div>

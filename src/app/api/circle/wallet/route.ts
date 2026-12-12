@@ -13,6 +13,7 @@ import {
   walletCreationGate,
 } from "@/lib/circle/service";
 import { requestCustomerWallet } from "@/lib/circle/wallet-creation";
+import { getWithdrawalLiquidity } from "@/lib/circle/withdrawals";
 import { circleDepositAddressSchema } from "@/lib/validation";
 import { CIRCLE_ASSETS, circleNetworksForAsset } from "@/lib/circle/catalog";
 
@@ -22,7 +23,7 @@ export const dynamic = "force-dynamic";
  * GET /api/circle/wallet — the customer's Circle wallets, addresses, creation
  * attempts, deposit routes and history. Ownership comes from the session.
  */
-export const GET = route(async () => {
+export const GET = route(async (req: Request) => {
   const user = await requireUser();
   const [wallets, deposits, withdrawals, creationRequests] = await Promise.all([
     getCustomerWalletViews(user.id),
@@ -34,6 +35,11 @@ export const GET = route(async () => {
   const capabilities = getCircleCapabilities();
   const config = getCircleConfig();
   const gate = walletCreationGate();
+  const withLiquidity = new URL(req.url).searchParams.get("liquidity") === "1";
+  const baseRoutes = supportedCircleRoutes();
+  const routes = withLiquidity
+    ? await Promise.all(baseRoutes.map(async (route) => ({ ...route, ...(await getWithdrawalLiquidity(user.id, route.id)) })))
+    : baseRoutes;
 
   return NextResponse.json({
     user: publicUser(user),
@@ -63,7 +69,7 @@ export const GET = route(async () => {
       ledgerCompatible: asset.ledgerCompatible,
       networks: asset.enabled ? circleNetworksForAsset(asset.code).map((network) => network.id) : [],
     })),
-    routes: supportedCircleRoutes(),
+    routes,
     wallets,
     creationRequests,
     deposits,

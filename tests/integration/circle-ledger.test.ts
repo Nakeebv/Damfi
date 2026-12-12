@@ -12,6 +12,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
   let dbWalletId: string;
   let applyInboundTransaction: typeof import("@/lib/circle/deposits").applyInboundTransaction;
   let createWithdrawalRequest: typeof import("@/lib/circle/withdrawals").createWithdrawalRequest;
+  let getWithdrawalLiquidity: typeof import("@/lib/circle/withdrawals").getWithdrawalLiquidity;
   let quoteWithdrawal: typeof import("@/lib/circle/withdrawals").quoteWithdrawal;
   let approveWithdrawal: typeof import("@/lib/circle/withdrawals").approveWithdrawal;
   let executeWithdrawal: typeof import("@/lib/circle/withdrawals").executeWithdrawal;
@@ -29,6 +30,8 @@ describeDb("Circle ledger integration (isolated database)", () => {
   let failNextTransfer = false;
   let failNextWalletCreation = false;
   let nextProviderTx = crypto.randomUUID();
+  let walletUsdcAmount = "1000.000000";
+  let transferPosts = 0;
 
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_URL;
@@ -60,7 +63,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
         return Response.json({
           data: {
             tokenBalances: [
-              { amount: "1000.000000", token: { id: tokenId, blockchain: "BASE-SEPOLIA", symbol: "USDC", decimals: 6 } },
+              { amount: walletUsdcAmount, token: { id: tokenId, blockchain: "BASE-SEPOLIA", symbol: "USDC", decimals: 6 } },
             ],
           },
         });
@@ -87,6 +90,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
         });
       }
       if (url.includes("/transactions/transfer") && method === "POST") {
+        transferPosts += 1;
         if (failNextTransfer) {
           return Response.json({ code: 155104, message: "Insufficient token balance" }, { status: 400 });
         }
@@ -115,6 +119,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
     applyInboundTransaction = (await import("@/lib/circle/deposits")).applyInboundTransaction;
     const withdrawals = await import("@/lib/circle/withdrawals");
     createWithdrawalRequest = withdrawals.createWithdrawalRequest;
+    getWithdrawalLiquidity = withdrawals.getWithdrawalLiquidity;
     quoteWithdrawal = withdrawals.quoteWithdrawal;
     approveWithdrawal = withdrawals.approveWithdrawal;
     executeWithdrawal = withdrawals.executeWithdrawal;
@@ -159,6 +164,8 @@ describeDb("Circle ledger integration (isolated database)", () => {
     failNextTransfer = false;
     failNextWalletCreation = false;
     nextProviderTx = crypto.randomUUID();
+    walletUsdcAmount = "1000.000000";
+    transferPosts = 0;
     await pool.query(
       "truncate circle_webhook_events, circle_transactions, withdrawal_requests, journal_entries, journals, ledger_accounts, transactions, balances restart identity cascade",
     );
@@ -370,6 +377,56 @@ describeDb("Circle ledger integration (isolated database)", () => {
       [`customer:${userId}:USDC:reserved`],
     );
     expect(Number(reserved.rows[0].v)).toBe(0);
+  });
+
+  it("blocks an Ethereum withdrawal before reserving when the source wallet has no USDC", async () => {
+    walletUsdcAmount = "0";
+    const ethWalletId = crypto.randomUUID();
+    await pool.query(
+      `insert into circle_wallets (user_id, purpose, wallet_set_id, circle_wallet_id, circle_wallet_set_id, blockchain, address)
+       select $1, 'customer', wallet_set_id, $2, circle_wallet_set_id, 'ETH-SEPOLIA', $3
+       from circle_wallets where circle_wallet_id = $4`,
+      [userId, ethWalletId, "0x1234567890AbcdEF1234567890aBcdef12345678", circleWalletId],
+    );
+
+    const liquidity = await getWithdrawalLiquidity(userId, "Ethereum");
+    expect(liquidity.withdrawable).toBe(false);
+    expect(liquidity.reason).toContain("Ethereum withdrawals are temporarily unavailable");
+
+    await expect(
+      createWithdrawalRequest({
+        user: { id: userId, kycStatus: "verified" } as never,
+        asset: "USDC",
+        network: "Ethereum",
+        address: destination,
+        amount: "1",
+        idempotencyKey: "integration-eth-no-liquidity",
+      }),
+    ).rejects.toMatchObject({ status: 409, code: "provider_liquidity" });
+
+    const rows = await pool.query("select count(*)::int as n from withdrawal_requests where user_id = $1", [userId]);
+    expect(rows.rows[0].n).toBe(0);
+    const balance = await pool.query("select amount from balances where user_id = $1 and asset = 'USDC'", [userId]);
+    expect(Number(balance.rows[0].amount)).toBe(100);
+    const journals = await pool.query("select count(*)::int as n from journals");
+    expect(journals.rows[0].n).toBe(0);
+  });
+
+  it("submits a withdrawal only once even if execution is retried", async () => {
+    const { withdrawal } = await createWithdrawalRequest({
+      user: { id: userId, kycStatus: "verified" } as never,
+      asset: "USDC",
+      network: "Base",
+      address: destination,
+      amount: "1",
+      idempotencyKey: "integration-withdraw-duplicate",
+    });
+    await approveWithdrawal(withdrawal.id, "admin@damfi.test");
+    await executeWithdrawal(withdrawal.id, "admin@damfi.test");
+    await expect(executeWithdrawal(withdrawal.id, "admin@damfi.test")).rejects.toMatchObject({ status: 409 });
+    expect(transferPosts).toBe(1);
+    const rows = await pool.query("select count(*)::int as n from withdrawal_requests where user_id = $1", [userId]);
+    expect(rows.rows[0].n).toBe(1);
   });
 
   it("enforces wallet ownership", async () => {
