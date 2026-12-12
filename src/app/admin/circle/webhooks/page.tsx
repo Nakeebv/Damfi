@@ -1,6 +1,6 @@
 import { desc } from "drizzle-orm";
 import { db } from "@/db";
-import { circleWebhookEvents } from "@/db/schema";
+import { circleWebhookEvents, circleWebhookSubscriptions } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin-access";
 import { AdminAction } from "../action-button";
 
@@ -8,11 +8,18 @@ export const dynamic = "force-dynamic";
 
 export default async function WebhooksPage() {
   await requireAdmin();
-  const events = await db
-    .select()
-    .from(circleWebhookEvents)
-    .orderBy(desc(circleWebhookEvents.receivedAt))
-    .limit(200);
+  const [events, subscriptions] = await Promise.all([
+    db
+      .select()
+      .from(circleWebhookEvents)
+      .orderBy(desc(circleWebhookEvents.receivedAt))
+      .limit(200),
+    db
+      .select()
+      .from(circleWebhookSubscriptions)
+      .orderBy(desc(circleWebhookSubscriptions.createdAt))
+      .limit(20),
+  ]);
 
   const counts = events.reduce<Record<string, number>>((acc, event) => {
     acc[event.status] = (acc[event.status] ?? 0) + 1;
@@ -36,6 +43,28 @@ export default async function WebhooksPage() {
           </div>
         ))}
       </div>
+
+      <section className="mt-6 border border-[var(--line)] bg-[var(--surface)]">
+        <div className="border-b border-[var(--line)] px-4 py-3 text-[0.875rem] font-semibold">Registered subscriptions ({subscriptions.length})</div>
+        {subscriptions.length ? (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[60rem] text-left text-[0.8125rem]">
+              <thead className="border-b border-[var(--line)] text-ink-muted"><tr>{["Registered", "Environment", "Endpoint", "Provider id", "Enabled"].map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr></thead>
+              <tbody className="divide-y divide-[var(--line)]">
+                {subscriptions.map((sub) => (
+                  <tr key={sub.id}>
+                    <td className="p-3 text-ink-muted">{sub.createdAt.toISOString().slice(0, 16).replace("T", " ")}</td>
+                    <td className="p-3 font-mono text-[0.625rem] uppercase">{sub.environment}</td>
+                    <td className="max-w-[24rem] break-all p-3 font-mono text-[0.625rem]">{sub.endpoint}</td>
+                    <td className="p-3 font-mono text-[0.625rem] text-ink-muted">{sub.providerSubscriptionId.slice(0, 8)}…</td>
+                    <td className="p-3"><span className={sub.enabled ? "tag border-positive/30 text-positive" : "tag"}>{sub.enabled ? "Enabled" : "Disabled"}</span></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="p-4 text-[0.8125rem] text-ink-muted">No provider subscription is stored.</p>}
+      </section>
 
       <section className="mt-6 border border-[var(--line)] bg-[var(--surface)]">
         <div className="border-b border-[var(--line)] px-4 py-3 text-[0.875rem] font-semibold">Recent deliveries ({events.length})</div>

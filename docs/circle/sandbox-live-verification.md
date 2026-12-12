@@ -49,18 +49,33 @@ All six created wallets have **empty token balances**. The Circle testnet faucet
 
 As a result:
 
-- No deposit can be generated through the faucet for this account.
+- No deposit can be generated through the API faucet for this account; the public faucet requires human reCAPTCHA.
 - No Circle transfer/withdrawal can be submitted without funds.
 - Deposit and withdrawal lifecycles remain implemented and locally tested, but **not externally verified**.
 - No fake balance, hash or transaction was created.
 
 ## Webhooks
 
-- Circle `listSubscriptions` returned **0** subscriptions.
-- Registration requires a publicly reachable HTTPS endpoint; the local app is HTTP `127.0.0.1:4310` and no tunnel was
-  created.
-- No subscription was registered and no live event was delivered.
-- Signature verification/deduplication remains covered by unit/integration tests, not live delivery.
+A temporary public HTTPS staging tunnel (`ngrok`) exposed the local app and answered `HEAD`/`GET` on
+`/api/webhooks/circle`. A Circle sandbox subscription was then created and persisted in
+`circle_webhook_subscriptions`:
+
+- Provider subscription created: **HTTP 201**
+- Subscription ID: `2d11635c…` (masked)
+- Endpoint: the temporary HTTPS staging origin plus `/api/webhooks/circle`
+- Provider notification types: `*` (unrestricted); DamFi filters to transaction events
+- Enabled: true
+- Persisted in `circle_webhook_subscriptions` (migration 0011)
+- Actual delivery: `webhooks.test`, signature verified, status `ignored`
+
+After registration, Circle delivered a **real `webhooks.test` event** to the endpoint. DamFi persisted it, verified its
+signature against the raw body, and marked it `ignored` (it is a test event with no financial transaction). This is actual
+provider delivery/signature evidence.
+
+No transaction event has been delivered because no funded transaction could be created. `transactions.*` processing and
+deduplication remain covered by unit/integration tests, not a live transaction.
+
+The tunnel is for sandbox verification only, not the permanent production deployment architecture.
 
 ## Gas Station
 

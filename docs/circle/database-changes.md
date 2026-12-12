@@ -69,3 +69,10 @@ backup before any drop. See `rollback-and-recovery.md`.
 `drizzle/0009_handy_synch.sql` is additive. It creates `circle_wallet_creation_requests` with a unique
 `(user_id, blockchain)` index and a `pending | succeeded | failed` status check. It stores no credential, address before
 the provider returns one, or ledger balance. The 0008 financial tables and historical rows are unchanged.
+
+
+## Migration 0011 — Circle webhook subscriptions
+
+`drizzle/0011_useful_overlord.sql` adds `circle_webhook_subscriptions` (environment, provider subscription id, endpoint,
+enabled, timestamps). It stores provider configuration, not secrets. The live sandbox subscription created for testing is
+persisted there; it is not required for local mock webhook tests.

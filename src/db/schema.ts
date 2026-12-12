@@ -506,6 +506,27 @@ export const withdrawalRequests = pgTable(
 );
 
 /**
+ * Circle webhook subscriptions registered for an environment. The provider id
+ * is the durable reference; the endpoint must be public HTTPS.
+ */
+export const circleWebhookSubscriptions = pgTable(
+  "circle_webhook_subscriptions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    environment: text("environment").notNull(),
+    providerSubscriptionId: text("provider_subscription_id").notNull(),
+    endpoint: text("endpoint").notNull(),
+    enabled: boolean("enabled").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("circle_webhook_subscriptions_provider_id_key").on(t.providerSubscriptionId),
+    index("circle_webhook_subscriptions_environment_idx").on(t.environment),
+  ],
+);
+
+/**
  * Verified Circle webhook deliveries. The notification id is the idempotency
  * key; the original signed body is retained as audit evidence.
  */
