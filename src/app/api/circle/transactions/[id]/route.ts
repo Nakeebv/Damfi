@@ -6,7 +6,9 @@ import { requireUser } from "@/lib/auth";
 import { ApiError, route } from "@/lib/http";
 import { getCircleCapabilities } from "@/lib/circle/capabilities";
 import { getOwnWithdrawal, publicWithdrawal, syncWithdrawal } from "@/lib/circle/withdrawals";
-import { circleExplorerUrl, networkByBlockchain } from "@/lib/circle/catalog";
+import { networkByBlockchain } from "@/lib/circle/catalog";
+import { chainExplorerUrl, chainNetworkByBlockchain } from "@/lib/chains/config";
+import { circleTreasuries } from "@/db/schema";
 import { getCircleConfig } from "@/lib/circle/config";
 import { publicChainView } from "@/lib/chains/tracker";
 
@@ -48,7 +50,14 @@ export const GET = route(async (_req: Request, ctx: { params: Promise<{ id: stri
       providerState: provider?.state ?? null,
       txHash: provider?.txHash ?? null,
       chain: provider ? publicChainView(provider) : null,
-      explorerUrl: provider?.txHash && network ? circleExplorerUrl(network.id, provider.txHash) : null,
+      explorerUrl: (() => {
+        if (!provider?.txHash) return null;
+        const chainNetwork = chainNetworkByBlockchain(provider.blockchain, config.environment);
+        return chainNetwork ? chainExplorerUrl(chainNetwork, provider.txHash) : null;
+      })(),
+      sourceAddress: provider?.sourceAddress ?? (row.treasuryId ? (await db.select({ address: circleTreasuries.address }).from(circleTreasuries).where(eq(circleTreasuries.id, row.treasuryId)).limit(1))[0]?.address ?? null : null),
+      destinationAddress: provider?.destinationAddress ?? row.destinationAddress,
+      fee: provider?.networkFee ?? null,
       reconciled: live,
     });
   }
@@ -72,10 +81,19 @@ export const GET = route(async (_req: Request, ctx: { params: Promise<{ id: stri
       network: network?.id ?? deposit.blockchain,
       amount: deposit.amount,
       txHash: deposit.txHash,
+      asset: deposit.asset,
+      providerState: deposit.state,
+      sourceAddress: deposit.sourceAddress,
+      destinationAddress: deposit.destinationAddress,
+      fee: deposit.networkFee,
       firstSeenAt: deposit.firstSeenAt,
       completedAt: deposit.completedAt,
     },
     chain: publicChainView(deposit),
-    explorerUrl: deposit.txHash && network ? circleExplorerUrl(network.id, deposit.txHash) : null,
+    explorerUrl: (() => {
+      if (!deposit.txHash) return null;
+      const chainNetwork = chainNetworkByBlockchain(deposit.blockchain, config.environment);
+      return chainNetwork ? chainExplorerUrl(chainNetwork, deposit.txHash) : null;
+    })(),
   });
 });

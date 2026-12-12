@@ -51,8 +51,8 @@ export function BankSendPage() {
     <div>
       <PageHeader
         eyebrow="Bank payout"
-        title="Send to a bank or mobile wallet"
-        description="Send to a bank or mobile wallet."
+        title="Send to a USD bank account"
+        description="Send USD to an eligible bank account."
         actions={<Button asChild variant="outline"><Link href="/app/send">Back to Send</Link></Button>}
       />
       <BankSend />
@@ -100,8 +100,8 @@ function BankSend() {
   if (!wallet.capabilities.payouts) {
     return (
       <UnavailableState
-        title="Bank and mobile-money payouts aren't available on this account"
-        reason="Contact support if you believe this is a mistake. We'll help you with the next step."
+        title="USD bank payouts aren't available on this account"
+        reason="Contact support if you believe this is a mistake."
         requirement={
           <a href={`mailto:${BRAND.supportEmail}`} className="link-underline font-medium text-[var(--bank-cta-text)]">
             Contact support

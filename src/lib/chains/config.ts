@@ -43,6 +43,19 @@ const EXPLORERS: Record<string, string> = {
   Solana: "https://solscan.io/tx/",
 };
 
+const TEST_EXPLORERS: Record<string, string> = {
+  Ethereum: "https://sepolia.etherscan.io/tx/",
+  Base: "https://sepolia.basescan.org/tx/",
+  PolygonPos: "https://amoy.polygonscan.com/tx/",
+  Arbitrum: "https://sepolia.arbiscan.io/tx/",
+  Optimism: "https://sepolia-optimism.etherscan.io/tx/",
+  Solana: "https://solscan.io/tx/",
+};
+
+function explorerBase(networkId: string, environment: CircleEnvironment): string {
+  return (environment === "sandbox" ? TEST_EXPLORERS : EXPLORERS)[networkId] ?? "";
+}
+
 const BLOCKCHAINS: Record<CircleEnvironment, Record<string, string>> = {
   sandbox: {
     Ethereum: "ETH-SEPOLIA",
@@ -68,7 +81,7 @@ export function chainNetworkByBlockchain(blockchain: string, environment: Circle
       displayChainId: "solana",
       usdcAddress: circleTokenAddress("Solana", environment) ?? "",
       requiredConfirmations: 0,
-      explorerBase: EXPLORERS.Solana,
+      explorerBase: TEST_EXPLORERS.Solana,
       rpcUrl: environment === "sandbox" ? "https://api.devnet.solana.com" : "https://api.mainnet-beta.solana.com",
       etherscanChainId: null,
     };
@@ -84,7 +97,7 @@ export function chainNetworkByBlockchain(blockchain: string, environment: Circle
     displayChainId: String(cfg.chainId),
     usdcAddress: circleTokenAddress(networkId, environment) ?? "",
     requiredConfirmations: cfg.confirmations,
-    explorerBase: EXPLORERS[networkId],
+    explorerBase: explorerBase(networkId, environment),
     rpcUrl: cfg.rpc,
     etherscanChainId: cfg.chainId,
   };
@@ -97,5 +110,8 @@ export function chainNetworkByNetworkId(networkId: string, environment: CircleEn
 
 export function chainExplorerUrl(network: ChainNetwork, txHash: string): string | null {
   if (!txHash || !network.explorerBase) return null;
+  if (network.kind === "solana" && network.blockchain === "SOL-DEVNET") {
+    return `${network.explorerBase}${txHash}?cluster=devnet`;
+  }
   return `${network.explorerBase}${txHash}`;
 }

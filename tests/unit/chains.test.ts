@@ -43,8 +43,8 @@ describe("chain tracking primitives", () => {
     const ethereum = chainNetworkByBlockchain("ETH-SEPOLIA", "sandbox");
     expect(ethereum?.chainId).toBe(11155111);
     expect(ethereum?.usdcAddress.toLowerCase()).toBe("0x1c7d4b196cb0c7b01d743fbc6116a902379c7238");
-    expect(chainExplorerUrl(ethereum!, "0xabc")).toBe("https://etherscan.io/tx/0xabc");
-    expect(chainExplorerUrl(chainNetworkByBlockchain("SOL-DEVNET", "sandbox")!, "sig")).toBe("https://solscan.io/tx/sig");
+    expect(chainExplorerUrl(ethereum!, "0xabc")).toBe("https://sepolia.etherscan.io/tx/0xabc");
+    expect(chainExplorerUrl(chainNetworkByBlockchain("SOL-DEVNET", "sandbox")!, "sig")).toBe("https://solscan.io/tx/sig?cluster=devnet");
   });
 
   it("reads an EVM receipt and block number through JSON-RPC", async () => {

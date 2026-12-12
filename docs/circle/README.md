@@ -55,3 +55,5 @@ is authorized by this documentation.
 | [official-product-research.md](./official-product-research.md) | Detailed official documentation research with source URLs |
 | [final-acceptance-report.md](./final-acceptance-report.md) | Previous implementation acceptance report (retained for history) |
 | [production-readiness.md](../production-readiness.md) | Sandbox, production, blocked and unavailable capability status |
+| [crypto-receipts.md](../crypto-receipts.md) | Professional crypto receipt, chain evidence and testnet explorer rules |
+| [noah-usd-payouts.md](../noah-usd-payouts.md) | Verified Noah payout model limitation and required provider authorization |

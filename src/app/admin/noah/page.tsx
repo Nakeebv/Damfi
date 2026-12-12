@@ -89,6 +89,28 @@ export default async function NoahAdminPage() {
       </section>
 
       <section className="mt-6 border border-[var(--line)] bg-[var(--surface)]">
+        <div className="border-b border-[var(--line)] px-4 py-3 text-[0.875rem] font-semibold">USD-to-USD bank payout capability</div>
+        <dl className="divide-y divide-[var(--line)] px-4 text-[0.8125rem]">
+          {[
+            ["Customer USD-to-USD payout", "UNAVAILABLE"],
+            ["Noah Global Payout model", "Crypto-to-fiat sell; funded from Noah digital-currency balance"],
+            ["Discovered US channels", "BankFedwire, BankAch (requires CryptoCurrency=USDC_TEST)"],
+            ["Noah USD fiat balance account", "Not exposed by GET /balances; only digital currencies"],
+            ["Missing authorization", "A USD-funded payout/account model is not documented for this account"],
+          ].map(([key, value]) => (
+            <div key={key} className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <dt className="text-ink-muted">{key}</dt>
+              <dd className="break-all font-mono text-[0.625rem] text-ink-2">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="border-t border-[var(--line)] px-4 py-3 text-[0.6875rem] leading-relaxed text-ink-muted">
+          Do not enable the crypto-funded sell route as a USD ledger payout. That would debit USD while settling through a different
+          provider asset and misrepresent the financial model.
+        </p>
+      </section>
+
+      <section className="mt-6 border border-[var(--line)] bg-[var(--surface)]">
         <div className="border-b border-[var(--line)] px-4 py-3 text-[0.875rem] font-semibold">Fiat accounts ({active.length})</div>
         {active.length ? (
           <div className="overflow-x-auto">
