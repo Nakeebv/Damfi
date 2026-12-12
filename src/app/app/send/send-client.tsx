@@ -292,7 +292,7 @@ function BankSendForm() {
         ) : null}
 
         <Field label="Pay from" htmlFor="source">
-          <AssetSelect id="source" value={source} onChange={setSource} assets={SPENDABLE} balances={wallet?.balances} />
+          <AssetSelect id="source" value={source} onChange={setSource} assets={["USD"] as AssetCode[]} balances={wallet?.balances} />
         </Field>
 
         <AmountInput
