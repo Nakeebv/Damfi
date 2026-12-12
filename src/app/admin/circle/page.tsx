@@ -5,7 +5,7 @@ import { circleReconciliationIssues, circleTransactions, circleWallets, circleWe
 import { requireAdmin } from "@/lib/admin-access";
 import { publicCircleConfig } from "@/lib/circle/config";
 import { getCircleReadiness } from "@/lib/circle/readiness-server";
-import { listTreasuryWallets } from "@/lib/circle/wallets";
+import { listTreasuryRegistry } from "@/lib/circle/treasury";
 
 export const dynamic = "force-dynamic";
 
@@ -21,7 +21,7 @@ export default async function CircleOverviewPage() {
   const config = publicCircleConfig();
   const readiness = await getCircleReadiness();
   const [treasury, [wallets], [events], [issues], [pending]] = await Promise.all([
-    listTreasuryWallets(),
+    listTreasuryRegistry(),
     db.select({ n: sql<number>`count(*)::int` }).from(circleWallets).where(sql`${circleWallets.purpose} = 'customer'`),
     db.select({ n: sql<number>`count(*)::int` }).from(circleWebhookEvents),
     db.select({ n: sql<number>`count(*)::int` }).from(circleReconciliationIssues).where(sql`${circleReconciliationIssues.status} = 'open'`),

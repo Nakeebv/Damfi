@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { circleReconciliationIssues, circleTransactions, circleWallets, transactions, withdrawalRequests } from "@/db/schema";
+import { circleReconciliationIssues, circleTreasuries, circleTransactions, circleWallets, transactions, withdrawalRequests } from "@/db/schema";
 import type { SessionUser } from "@/lib/auth";
 import { ApiError } from "@/lib/http";
 import { credit, debit, record } from "@/lib/ledger";
@@ -10,7 +10,7 @@ import { getActivePricing, type PricingRule } from "@/lib/pricing";
 import { getCircleConfig, isCircleWalletMutationsEnabled, isCircleWithdrawalsEnabled } from "./config";
 import { circleAssetPrecision, circleNetworkById, circleTokenId, validateCircleAddress } from "./catalog";
 import { CircleError, isDefinitiveCircleRejection } from "./errors";
-import { findTreasuryWallet, getWalletBalances, listCustomerWallets } from "./wallets";
+import { assertTreasuryCapacity, getNetworkWithdrawalLiquidity, getTreasuryLiquidity, resolveTreasury } from "./treasury";
 import { createTransfer, getTransaction, type CircleTransaction } from "./transactions";
 import { releaseCircleWithdrawal, reserveCircleWithdrawal, settleCircleWithdrawal } from "./ledger";
 
@@ -56,68 +56,16 @@ export type WithdrawalLiquidity = {
   network: string;
   label: string;
   available: string;
-  source: "treasury" | "customer" | null;
   withdrawable: boolean;
   reason: string | null;
 };
 
-/**
- * Read-only network liquidity preflight from actual provider balances. Never
- * creates a wallet, reservation or withdrawal.
- */
-export async function getWithdrawalLiquidity(userId: string, networkId: string): Promise<WithdrawalLiquidity> {
-  const config = getCircleConfig();
+/** Customer-facing network availability from the treasury registry only. */
+export async function getWithdrawalLiquidity(networkId: string): Promise<WithdrawalLiquidity> {
   const network = circleNetworkById(networkId);
-  if (!network) {
-    return { network: networkId, label: networkId, available: "0", source: null, withdrawable: false, reason: "Unsupported network." };
-  }
-  const blockchain = network.blockchain[config.environment];
-  const tokenId = circleTokenId("USDC", network.id, config.environment);
-  if (!tokenId) {
-    return { network: network.id, label: network.label, available: "0", source: null, withdrawable: false, reason: `${network.label} withdrawals are temporarily unavailable.` };
-  }
-
-  const min = parseDecimal(WITHDRAWAL_MIN);
-  const read = (rows: Awaited<ReturnType<typeof getWalletBalances>>) => {
-    const token = rows.find((row) => row.tokenId === tokenId);
-    return token ? parseDecimal(token.amount) : 0n;
-  };
-
-  try {
-    const treasury = await findTreasuryWallet(blockchain);
-    if (treasury) {
-      const available = read(await getWalletBalances(treasury.circleWalletId));
-      if (available >= min) {
-        return { network: network.id, label: network.label, available: formatUnits(available, 6), source: "treasury", withdrawable: true, reason: null };
-      }
-    }
-
-    const customerWallet = (await listCustomerWallets(userId)).find((wallet) => wallet.blockchain === blockchain);
-    if (!customerWallet) {
-      return { network: network.id, label: network.label, available: "0", source: null, withdrawable: false, reason: `Create your ${network.label} wallet first.` };
-    }
-    const available = read(await getWalletBalances(customerWallet.circleWalletId));
-    if (available >= min) {
-      return { network: network.id, label: network.label, available: formatUnits(available, 6), source: "customer", withdrawable: true, reason: null };
-    }
-    return {
-      network: network.id,
-      label: network.label,
-      available: "0",
-      source: "customer",
-      withdrawable: false,
-      reason: `${network.label} withdrawals are temporarily unavailable. Your balance has not been deducted.`,
-    };
-  } catch {
-    return {
-      network: network.id,
-      label: network.label,
-      available: "0",
-      source: null,
-      withdrawable: false,
-      reason: `${network.label} withdrawals are temporarily unavailable. Your balance has not been deducted.`,
-    };
-  }
+  if (!network) return { network: networkId, label: networkId, available: "0", withdrawable: false, reason: "Unsupported network." };
+  const liquidity = await getNetworkWithdrawalLiquidity(networkId);
+  return { network: network.id, label: network.label, ...liquidity };
 }
 
 async function recordPreflightFailure(input: {
@@ -140,7 +88,7 @@ async function recordPreflightFailure(input: {
     entityType: "customer_network",
     entityId: input.userId,
     providerRef,
-    detail: `${input.network.label} source wallet has ${input.available} USDC available; no withdrawal was reserved.`,
+    detail: `${input.network.label} treasury has ${input.available} USDC available; no withdrawal was reserved.`,
   });
 }
 
@@ -192,36 +140,12 @@ export async function createWithdrawalRequest(input: CreateWithdrawalInput): Pro
     throw new ApiError(400, `The maximum withdrawal is ${pricing.crypto_withdrawal.maxAmount} USDC`);
   }
 
-  // Prefer a funded treasury wallet so internal ledger transfers do not
-  // fragment provider liquidity; fall back to the customer's own wallet when
-  // the treasury cannot cover this withdrawal.
-  const treasury = await findTreasuryWallet(blockchain);
-  let source = treasury;
-  let available = 0n;
-  if (treasury) {
-    const balances = await getWalletBalances(treasury.circleWalletId);
-    const tokenBalance = balances.find((row) => row.tokenId === tokenId);
-    available = tokenBalance ? parseDecimal(tokenBalance.amount) : 0n;
-  }
-  if (!source || available < amount) {
-    const customerWallet = (await listCustomerWallets(input.user.id)).find((wallet) => wallet.blockchain === blockchain);
-    if (customerWallet) {
-      const balances = await getWalletBalances(customerWallet.circleWalletId);
-      const tokenBalance = balances.find((row) => row.tokenId === tokenId);
-      const customerAvailable = tokenBalance ? parseDecimal(tokenBalance.amount) : 0n;
-      if (customerAvailable >= amount) {
-        source = customerWallet;
-        available = customerAvailable;
-      }
-    }
-  }
-  if (!source || available < amount) {
-    await recordPreflightFailure({ userId: input.user.id, network, available: formatUnits(available, 6) }).catch(() => undefined);
-    throw new ApiError(
-      409,
-      `${network.label} withdrawals are temporarily unavailable. Your balance has not been deducted.`,
-      "provider_liquidity",
-    );
+  // One authoritative source: the registered DamFi treasury for this exact
+  // environment, blockchain and asset. Customer wallets are never a source.
+  const treasury = await resolveTreasury(config.environment, blockchain, "USDC");
+  if (!treasury || treasury.tokenId !== tokenId) {
+    await recordPreflightFailure({ userId: input.user.id, network, available: "0" }).catch(() => undefined);
+    throw new ApiError(409, "Withdrawals on this network are temporarily unavailable.", "treasury_unavailable");
   }
 
   const amountDb = toDbFixed8(amount);
@@ -229,6 +153,13 @@ export async function createWithdrawalRequest(input: CreateWithdrawalInput): Pro
 
   const inserted = await db.transaction(async (tx) => {
     const transferId = crypto.randomUUID();
+    const [activeTreasury] = await tx
+      .select()
+      .from(circleTreasuries)
+      .where(and(eq(circleTreasuries.id, treasury.id), eq(circleTreasuries.status, "active")))
+      .limit(1);
+    if (!activeTreasury) throw new ApiError(409, "Withdrawals on this network are temporarily unavailable.", "treasury_unavailable");
+    await assertTreasuryCapacity(tx, activeTreasury, amount);
     await debit(tx, input.user.id, "USDC", total);
     await record(tx, {
       id: transferId,
@@ -248,7 +179,8 @@ export async function createWithdrawalRequest(input: CreateWithdrawalInput): Pro
         blockchain,
         address: input.address,
         phase: "reserved",
-        source: source.purpose,
+        source: "treasury",
+        treasuryId: treasury.id,
       },
     });
 
@@ -275,11 +207,14 @@ export async function createWithdrawalRequest(input: CreateWithdrawalInput): Pro
         total,
         status: "awaiting_approval",
         idempotencyKey,
-        circleWalletRecordId: source.id,
+        circleWalletRecordId: treasury.walletRecordId,
+        treasuryId: treasury.id,
         metadata: {
           provider: "circle",
           tokenId,
-          source: source.purpose,
+          source: "treasury",
+          treasuryId: treasury.id,
+          pricingVersion: pricing.crypto_withdrawal.version,
           reserveJournalId: journalId,
           ledgerTransactionId: transferId,
         },
@@ -288,7 +223,7 @@ export async function createWithdrawalRequest(input: CreateWithdrawalInput): Pro
 
     await tx
       .update(transactions)
-      .set({ meta: { provider: "circle", network: network.id, blockchain, address: input.address, phase: "reserved", withdrawalId: transferId, reserveJournalId: journalId, source: source.purpose } })
+      .set({ meta: { provider: "circle", network: network.id, blockchain, address: input.address, phase: "reserved", withdrawalId: transferId, reserveJournalId: journalId, source: "treasury", treasuryId: treasury.id } })
       .where(eq(transactions.id, transferId));
 
     return withdrawal;
@@ -358,14 +293,7 @@ export async function executeWithdrawal(id: string, actorEmail: string): Promise
   const [row] = await db.select().from(withdrawalRequests).where(eq(withdrawalRequests.id, id)).limit(1);
   if (!row) throw new ApiError(404, "Withdrawal request not found");
   if (row.status !== "approved") throw new ApiError(409, "Approve this request before submitting it");
-  if (!row.circleWalletRecordId) throw new ApiError(500, "Withdrawal has no source wallet");
-
-  const claimed = await db
-    .update(withdrawalRequests)
-    .set({ status: "submitting", metadata: { ...(row.metadata ?? {}), submittedBy: actorEmail } })
-    .where(and(eq(withdrawalRequests.id, id), eq(withdrawalRequests.status, "approved")))
-    .returning();
-  if (!claimed.length) throw new ApiError(409, "This request was already submitted");
+  if (!row.treasuryId) throw new ApiError(500, "Withdrawal has no registered treasury");
 
   const config = getCircleConfig();
   const network = circleNetworkById(row.network);
@@ -375,9 +303,35 @@ export async function executeWithdrawal(id: string, actorEmail: string): Promise
     throw new ApiError(500, "Network configuration is incomplete");
   }
 
+  const [treasury] = await db
+    .select()
+    .from(circleTreasuries)
+    .where(and(eq(circleTreasuries.id, row.treasuryId), eq(circleTreasuries.status, "active")))
+    .limit(1);
+  if (!treasury) {
+    await failSubmission(row.id, "treasury_inactive", "The registered treasury is not active");
+    throw new ApiError(409, "The withdrawal treasury is not active. Your reservation was released.", "treasury_inactive");
+  }
+  if (
+    treasury.environment !== config.environment ||
+    treasury.blockchain !== row.blockchain ||
+    treasury.asset !== "USDC" ||
+    treasury.tokenId !== tokenId
+  ) {
+    await failSubmission(row.id, "treasury_mismatch", "The registered treasury does not match the withdrawal");
+    throw new ApiError(409, "The withdrawal treasury does not match this network. Your reservation was released.", "treasury_mismatch");
+  }
+
+  const claimed = await db
+    .update(withdrawalRequests)
+    .set({ status: "submitting", metadata: { ...(row.metadata ?? {}), submittedBy: actorEmail } })
+    .where(and(eq(withdrawalRequests.id, id), eq(withdrawalRequests.status, "approved")))
+    .returning();
+  if (!claimed.length) throw new ApiError(409, "This request was already submitted");
+
   try {
     const result = await createTransfer({
-      walletId: (await sourceWalletId(row.circleWalletRecordId)),
+      walletId: treasury.circleWalletId,
       tokenId,
       destinationAddress: row.destinationAddress,
       amount: formatUnits(parseDecimal(row.amount), 6),
@@ -401,7 +355,7 @@ export async function executeWithdrawal(id: string, actorEmail: string): Promise
         .insert(circleTransactions)
         .values({
           userId: row.userId,
-          walletId: row.circleWalletRecordId!,
+          walletId: treasury.walletRecordId,
           circleTransactionId: result.id,
           transactionType: "OUTBOUND",
           state: result.state,
@@ -411,7 +365,7 @@ export async function executeWithdrawal(id: string, actorEmail: string): Promise
           amount: formatUnits(parseDecimal(row.amount), 6),
           destinationAddress: row.destinationAddress,
           transactionId: row.id,
-          raw: { source: "api-submission" },
+          raw: { source: "api-submission", treasuryId: treasury.id },
         })
         .onConflictDoNothing({ target: circleTransactions.circleTransactionId });
 
@@ -466,16 +420,11 @@ export async function executeWithdrawal(id: string, actorEmail: string): Promise
   }
 }
 
-async function sourceWalletId(recordId: string): Promise<string> {
-  const [row] = await db.select().from(circleWallets).where(eq(circleWallets.id, recordId)).limit(1);
-  if (!row) throw new ApiError(500, "Withdrawal source wallet is missing");
-  return row.circleWalletId;
-}
-
 async function failSubmission(id: string, code: string, detail: string) {
   await db.transaction(async (tx) => {
     const [row] = await tx.select().from(withdrawalRequests).where(eq(withdrawalRequests.id, id)).limit(1);
     if (!row) return;
+    if (row.status === "completed" || row.status === "cancelled" || row.status === "failed") return;
     await releaseCircleWithdrawal(tx, {
       userId: row.userId,
       asset: "USDC",
@@ -532,10 +481,10 @@ export async function applyWithdrawalProviderState(
   if (!sameDestination) {
     throw new ApiError(409, "Provider transaction destination does not match the withdrawal request");
   }
-  if (row.circleWalletRecordId) {
-    const [sourceWallet] = await db.select().from(circleWallets).where(eq(circleWallets.id, row.circleWalletRecordId)).limit(1);
-    if (sourceWallet && provider.walletId && provider.walletId !== sourceWallet.circleWalletId) {
-      throw new ApiError(409, "Provider transaction source wallet does not match the withdrawal request");
+  if (row.treasuryId) {
+    const [treasury] = await db.select().from(circleTreasuries).where(eq(circleTreasuries.id, row.treasuryId)).limit(1);
+    if (!treasury || (provider.walletId && provider.walletId !== treasury.circleWalletId)) {
+      throw new ApiError(409, "Provider transaction source treasury does not match the withdrawal request");
     }
   }
 
@@ -694,8 +643,18 @@ export async function getOwnWithdrawal(userId: string, id: string): Promise<With
   return row ?? null;
 }
 
-/** Exact fee and limit calculation for the review screen. No provider call. */
-export async function quoteWithdrawal(input: { asset: string; network: string; amount: string }): Promise<{
+async function customerAvailable(userId: string): Promise<bigint> {
+  const { balances } = await import("@/db/schema");
+  const [row] = await db
+    .select({ amount: balances.amount })
+    .from(balances)
+    .where(and(eq(balances.userId, userId), eq(balances.asset, "USDC")))
+    .limit(1);
+  return parseDecimal(row?.amount ?? "0");
+}
+
+/** Exact fee, limits, customer balance and treasury liquidity for the review screen. */
+export async function quoteWithdrawal(input: { userId: string; asset: string; network: string; amount: string; address?: string }): Promise<{
   amount: string;
   fee: string;
   total: string;
@@ -704,6 +663,9 @@ export async function quoteWithdrawal(input: { asset: string; network: string; a
   network: string;
   blockchain: string;
   feeRule: { pct: number; flat: number; minFee: number | null; maxFee: number | null };
+  pricingVersion: number;
+  availableCapacity: string;
+  quoteExpiresAt: string;
 }> {
   if (input.asset !== "USDC") throw new ApiError(400, "Only USDC withdrawals are supported");
   const precision = circleAssetPrecision(input.asset);
@@ -724,6 +686,18 @@ export async function quoteWithdrawal(input: { asset: string; network: string; a
   const max = rule.maxAmount !== null ? toDbFixed8(parseDecimal(rule.maxAmount.toFixed(8))) : WITHDRAWAL_MAX;
   if (amount < parseDecimal(min)) throw new ApiError(400, `The minimum withdrawal is ${Number(min)} USDC`);
   if (amount > parseDecimal(max)) throw new ApiError(400, `The maximum withdrawal is ${Number(max)} USDC`);
+  if (input.address && !validateCircleAddress(network.addressKind, input.address)) {
+    throw new ApiError(400, `That doesn't look like a valid ${network.label} address`);
+  }
+
+  const treasury = await resolveTreasury(config.environment, network.blockchain[config.environment], "USDC");
+  if (!treasury) throw new ApiError(409, "Withdrawals on this network are temporarily unavailable.", "treasury_unavailable");
+  const liquidity = await getTreasuryLiquidity(treasury);
+  if (!liquidity.withdrawable || parseDecimal(liquidity.available) < amount) {
+    throw new ApiError(409, "Withdrawals on this network are temporarily unavailable.", "treasury_liquidity");
+  }
+  const available = await customerAvailable(input.userId);
+  if (available < amount + fee) throw new ApiError(400, "Insufficient USDC balance");
 
   return {
     amount: toDbFixed8(amount),
@@ -734,5 +708,8 @@ export async function quoteWithdrawal(input: { asset: string; network: string; a
     network: network.id,
     blockchain: network.blockchain[config.environment],
     feeRule: { pct: rule.pct, flat: rule.flat, minFee: rule.minFee, maxFee: rule.maxFee },
+    pricingVersion: rule.version,
+    availableCapacity: liquidity.available,
+    quoteExpiresAt: new Date(Date.now() + 5 * 60_000).toISOString(),
   };
 }

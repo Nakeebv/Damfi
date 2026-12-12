@@ -10,6 +10,8 @@ describeDb("Circle ledger integration (isolated database)", () => {
   let otherUserId: string;
   let circleWalletId: string;
   let dbWalletId: string;
+  let treasuryWalletId: string;
+  let treasuryAddress: string;
   let applyInboundTransaction: typeof import("@/lib/circle/deposits").applyInboundTransaction;
   let createWithdrawalRequest: typeof import("@/lib/circle/withdrawals").createWithdrawalRequest;
   let getWithdrawalLiquidity: typeof import("@/lib/circle/withdrawals").getWithdrawalLiquidity;
@@ -26,12 +28,14 @@ describeDb("Circle ledger integration (isolated database)", () => {
   const address = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
   const destination = "0x1234567890AbcdEF1234567890aBcdef12345678";
   const tokenId = "bdf128b4-827b-5267-8f9e-243694989b5f";
+  const ethTokenId = "5797fbd6-3795-519d-84ca-ec4c5f80c3b1";
   let nextTransferState = "INITIATED";
   let failNextTransfer = false;
   let failNextWalletCreation = false;
   let nextProviderTx = crypto.randomUUID();
   let walletUsdcAmount = "1000.000000";
   let transferPosts = 0;
+  let lastTransferBody: Record<string, unknown> | null = null;
 
   beforeAll(async () => {
     process.env.DATABASE_URL = TEST_URL;
@@ -91,6 +95,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
       }
       if (url.includes("/transactions/transfer") && method === "POST") {
         transferPosts += 1;
+        lastTransferBody = JSON.parse(String(init?.body ?? "{}"));
         if (failNextTransfer) {
           return Response.json({ code: 155104, message: "Insufficient token balance" }, { status: 400 });
         }
@@ -104,7 +109,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
               state: "COMPLETE",
               blockchain: "BASE-SEPOLIA",
               transactionType: "OUTBOUND",
-              walletId: circleWalletId,
+              walletId: treasuryWalletId,
               tokenId,
               amounts: ["10.000000"],
               destinationAddress: destination,
@@ -157,6 +162,23 @@ describeDb("Circle ledger integration (isolated database)", () => {
       [userId, set.rows[0].id, circleWalletId, set.rows[0].circle_wallet_set_id, address],
     );
     dbWalletId = wallet.rows[0].id;
+
+    treasuryWalletId = crypto.randomUUID();
+    treasuryAddress = "0x9999999999999999999999999999999999999999";
+    const treasuryWallet = await pool.query(
+      `insert into circle_wallets (user_id, purpose, wallet_set_id, circle_wallet_id, circle_wallet_set_id, blockchain, address)
+       values (null, 'treasury', $1, $2, $3, 'BASE-SEPOLIA', $4)
+       on conflict (circle_wallet_id) do update set address = excluded.address
+       returning id`,
+      [set.rows[0].id, treasuryWalletId, set.rows[0].circle_wallet_set_id, treasuryAddress],
+    );
+    await pool.query(
+      `insert into circle_treasuries
+       (environment, blockchain, network, asset, token_id, wallet_record_id, circle_wallet_id, address, label, status, priority, verified_by, created_by)
+       values ('sandbox','BASE-SEPOLIA','Base','USDC',$1,$2,$3,$4,'Test treasury','active',0,'admin@damfi.test','admin@damfi.test')
+       on conflict (wallet_record_id) do update set status = 'active'`,
+      [tokenId, treasuryWallet.rows[0].id, treasuryWalletId, treasuryAddress],
+    );
   });
 
   beforeEach(async () => {
@@ -166,6 +188,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
     nextProviderTx = crypto.randomUUID();
     walletUsdcAmount = "1000.000000";
     transferPosts = 0;
+    lastTransferBody = null;
     await pool.query(
       "truncate circle_webhook_events, circle_transactions, withdrawal_requests, journal_entries, journals, ledger_accounts, transactions, balances restart identity cascade",
     );
@@ -300,7 +323,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
   });
 
   it("reserves, submits and settles a withdrawal with exact fee accounting", async () => {
-    const quote = await quoteWithdrawal({ asset: "USDC", network: "Base", amount: "10" });
+    const quote = await quoteWithdrawal({ userId, asset: "USDC", network: "Base", amount: "10" });
     expect(quote.fee).toBe("0.30000000");
     expect(quote.total).toBe("10.30000000");
 
@@ -321,13 +344,14 @@ describeDb("Circle ledger integration (isolated database)", () => {
     const submitted = await executeWithdrawal(withdrawal.id, "admin@damfi.test");
     expect(submitted.status).toBe("submitted");
     expect(submitted.circleTransactionId).toBe(nextProviderTx);
+    expect(lastTransferBody?.walletId).toBe(treasuryWalletId);
 
     const settled = await applyWithdrawalProviderState(withdrawal.id, {
       id: nextProviderTx,
       state: "COMPLETE",
       blockchain: "BASE-SEPOLIA",
       transactionType: "OUTBOUND",
-      walletId: circleWalletId,
+      walletId: treasuryWalletId,
       tokenId,
       amounts: ["10.000000"],
       destinationAddress: destination,
@@ -389,9 +413,22 @@ describeDb("Circle ledger integration (isolated database)", () => {
       [userId, ethWalletId, "0x1234567890AbcdEF1234567890aBcdef12345678", circleWalletId],
     );
 
-    const liquidity = await getWithdrawalLiquidity(userId, "Ethereum");
+    const ethTreasuryWallet = await pool.query(
+      `insert into circle_wallets (user_id, purpose, wallet_set_id, circle_wallet_id, circle_wallet_set_id, blockchain, address)
+       select null, 'treasury', wallet_set_id, $1, circle_wallet_set_id, 'ETH-SEPOLIA', $2
+       from circle_wallets where circle_wallet_id = $3
+       returning id`,
+      [crypto.randomUUID(), "0x8888888888888888888888888888888888888888", circleWalletId],
+    );
+    await pool.query(
+      `insert into circle_treasuries
+       (environment, blockchain, network, asset, token_id, wallet_record_id, circle_wallet_id, address, label, status, priority, verified_by, created_by)
+       values ('sandbox','ETH-SEPOLIA','Ethereum','USDC',$1,$2,$3,$4,'ETH test treasury','active',0,'admin@damfi.test','admin@damfi.test')`,
+      [ethTokenId, ethTreasuryWallet.rows[0].id, "0x8888888888888888888888888888888888888888", "0x8888888888888888888888888888888888888888"],
+    );
+    const liquidity = await getWithdrawalLiquidity("Ethereum");
     expect(liquidity.withdrawable).toBe(false);
-    expect(liquidity.reason).toContain("Ethereum withdrawals are temporarily unavailable");
+    expect(liquidity.reason).toContain("temporarily unavailable");
 
     await expect(
       createWithdrawalRequest({
@@ -402,7 +439,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
         amount: "1",
         idempotencyKey: "integration-eth-no-liquidity",
       }),
-    ).rejects.toMatchObject({ status: 409, code: "provider_liquidity" });
+    ).rejects.toMatchObject({ status: 409, code: "treasury_liquidity" });
 
     const rows = await pool.query("select count(*)::int as n from withdrawal_requests where user_id = $1", [userId]);
     expect(rows.rows[0].n).toBe(0);
@@ -425,6 +462,34 @@ describeDb("Circle ledger integration (isolated database)", () => {
     await executeWithdrawal(withdrawal.id, "admin@damfi.test");
     await expect(executeWithdrawal(withdrawal.id, "admin@damfi.test")).rejects.toMatchObject({ status: 409 });
     expect(transferPosts).toBe(1);
+    const rows = await pool.query("select count(*)::int as n from withdrawal_requests where user_id = $1", [userId]);
+    expect(rows.rows[0].n).toBe(1);
+  });
+
+  it("serializes concurrent withdrawals so one treasury balance is not spent twice", async () => {
+    walletUsdcAmount = "100.000000";
+    await pool.query("update balances set amount = 1000 where user_id = $1 and asset = 'USDC'", [userId]);
+    const results = await Promise.allSettled([
+      createWithdrawalRequest({
+        user: { id: userId, kycStatus: "verified" } as never,
+        asset: "USDC",
+        network: "Base",
+        address: destination,
+        amount: "80",
+        idempotencyKey: "integration-concurrent-a",
+      }),
+      createWithdrawalRequest({
+        user: { id: userId, kycStatus: "verified" } as never,
+        asset: "USDC",
+        network: "Base",
+        address: destination,
+        amount: "80",
+        idempotencyKey: "integration-concurrent-b",
+      }),
+    ]);
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1);
+    const rejected = results.find((result) => result.status === "rejected");
+    expect(rejected && rejected.status === "rejected" ? (rejected.reason as { code?: string }).code : null).toBe("treasury_liquidity");
     const rows = await pool.query("select count(*)::int as n from withdrawal_requests where user_id = $1", [userId]);
     expect(rows.rows[0].n).toBe(1);
   });

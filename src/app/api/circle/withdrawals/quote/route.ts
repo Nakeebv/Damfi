@@ -18,8 +18,9 @@ export const POST = route(async (req: Request) => {
   const asset = typeof body.asset === "string" ? body.asset : "USDC";
   const network = typeof body.network === "string" ? body.network : "";
   const amount = typeof body.amount === "string" ? body.amount : String(body.amount ?? "");
+  const address = typeof body.address === "string" ? body.address : undefined;
   if (!network || !amount) throw new ApiError(400, "Choose a network and enter an amount");
 
-  const quote = await quoteWithdrawal({ asset, network, amount });
+  const quote = await quoteWithdrawal({ userId: user.id, asset, network, amount, address });
   return NextResponse.json({ quote });
 });

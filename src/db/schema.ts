@@ -376,10 +376,44 @@ export const circleWallets = pgTable(
     uniqueIndex("circle_wallets_user_blockchain_key")
       .on(t.userId, t.blockchain)
       .where(sql`${t.userId} is not null`),
-    uniqueIndex("circle_wallets_treasury_blockchain_key")
-      .on(t.blockchain)
-      .where(sql`${t.purpose} = 'treasury'`),
     index("circle_wallets_address_idx").on(t.address),
+  ],
+);
+
+/**
+ * Centralized DamFi treasury registry. Each row points at a real
+ * developer-controlled Circle wallet controlled by DamFi, never a customer
+ * wallet. Selection is deterministic by environment, blockchain, asset,
+ * status and priority.
+ */
+export const circleTreasuries = pgTable(
+  "circle_treasuries",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    environment: text("environment").notNull(),
+    blockchain: text("blockchain").notNull(),
+    network: text("network").notNull(),
+    asset: text("asset").notNull().default("USDC"),
+    tokenId: text("token_id").notNull(),
+    walletRecordId: uuid("wallet_record_id")
+      .notNull()
+      .references(() => circleWallets.id, { onDelete: "restrict" }),
+    circleWalletId: text("circle_wallet_id").notNull(),
+    address: text("address").notNull(),
+    label: text("label"),
+    status: text("status").notNull().default("inactive"),
+    priority: integer("priority").notNull().default(0),
+    verifiedAt: timestamp("verified_at", { withTimezone: true }),
+    verifiedBy: text("verified_by"),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("circle_treasuries_wallet_key").on(t.walletRecordId),
+    uniqueIndex("circle_treasuries_env_chain_asset_wallet_key").on(t.environment, t.blockchain, t.asset, t.circleWalletId),
+    index("circle_treasuries_lookup_idx").on(t.environment, t.blockchain, t.asset, t.status, t.priority),
+    check("circle_treasuries_status_check", sql`${t.status} in ('active','inactive','restricted')`),
   ],
 );
 
@@ -482,6 +516,7 @@ export const withdrawalRequests = pgTable(
     idempotencyKey: text("idempotency_key").unique(),
     // DamFi wallet record, not a client-supplied Circle id.
     circleWalletRecordId: uuid("circle_wallet_record_id").references(() => circleWallets.id, { onDelete: "restrict" }),
+    treasuryId: uuid("treasury_id").references(() => circleTreasuries.id, { onDelete: "restrict" }),
     circleTransactionId: text("circle_transaction_id"),
     requestedAt: timestamp("requested_at", { withTimezone: true }).notNull().defaultNow(),
     reviewedBy: text("reviewed_by"),

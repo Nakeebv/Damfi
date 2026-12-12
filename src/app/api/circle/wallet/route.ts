@@ -38,7 +38,7 @@ export const GET = route(async (req: Request) => {
   const withLiquidity = new URL(req.url).searchParams.get("liquidity") === "1";
   const baseRoutes = supportedCircleRoutes();
   const routes = withLiquidity
-    ? await Promise.all(baseRoutes.map(async (route) => ({ ...route, ...(await getWithdrawalLiquidity(user.id, route.id)) })))
+    ? await Promise.all(baseRoutes.map(async (route) => ({ ...route, ...(await getWithdrawalLiquidity(route.id)) })))
     : baseRoutes;
 
   return NextResponse.json({

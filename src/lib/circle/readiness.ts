@@ -121,12 +121,13 @@ export const REQUIRED_CIRCLE_TABLES = [
   "circle_reconciliation_issues",
   "circle_wallet_creation_requests",
   "circle_webhook_subscriptions",
+  "circle_treasuries",
   "circle_mint_bank_accounts",
   "circle_mint_deposits",
 ] as const;
 
 /** drizzle/0011 adds persisted webhook subscriptions; later migrations keep this true. */
-export const REQUIRED_MIGRATION_COUNT = 12;
+export const REQUIRED_MIGRATION_COUNT = 13;
 
 const cap = (input: {
   id: string;
@@ -258,7 +259,7 @@ export function evaluateCircleReadiness(input: ReadinessInput): CircleReadinessR
       configured: walletsCredentials && treasuryConfigured,
       credentialsPresent: walletsCredentials,
       missing: treasuryConfigured ? [] : ["No treasury wallet row registered"],
-      blockers: treasuryConfigured ? [] : ["Withdrawals can fall back to a customer wallet, but segmented provider liquidity needs a funded treasury wallet."],
+      blockers: treasuryConfigured ? [] : ["No active registered treasury exists for the supported withdrawal networks."],
       remediation: ["After activation, create a treasury wallet through the admin route; do not create one in this phase."],
       documentation: ["docs/circle/wallets.md", "docs/circle/operations-runbook.md"],
     }),

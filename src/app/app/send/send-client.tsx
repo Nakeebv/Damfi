@@ -625,7 +625,7 @@ function CryptoSend() {
     setBusy(true);
     try {
       const res = await api<{ quote: Quote }>("/api/circle/withdrawals/quote", {
-        body: { asset: "USDC", network, amount },
+        body: { asset: "USDC", network, amount, address },
       });
       setQuote(res.quote);
       setIdempotencyKey(crypto.randomUUID());

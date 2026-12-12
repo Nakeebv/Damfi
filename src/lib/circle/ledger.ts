@@ -41,7 +41,7 @@ export async function postCircleDeposit(
     entries: [
       {
         code: SYSTEM_ACCOUNTS.circleClearing(input.asset),
-        name: `Circle clearing (${input.asset})`,
+        name: `Circle treasury clearing (${input.asset})`,
         type: "asset",
         currency: input.asset,
         isSystem: true,
@@ -128,7 +128,7 @@ export async function settleCircleWithdrawal(
     },
     {
       code: SYSTEM_ACCOUNTS.circleClearing(input.asset),
-      name: `Circle clearing (${input.asset})`,
+      name: `Circle treasury clearing (${input.asset})`,
       type: "asset" as const,
       currency: input.asset,
       isSystem: true,

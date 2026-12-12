@@ -28,7 +28,7 @@ export async function getCircleReadiness(): Promise<CircleReadinessReport> {
     const counts = (await db.execute(sql`
       select
         (select count(*)::int from circle_wallets where purpose = 'customer') as customer_wallets,
-        (select count(*)::int from circle_wallets where purpose = 'treasury') as treasury_wallets,
+        (select count(*)::int from circle_treasuries where status = 'active') as treasury_wallets,
         (select count(*)::int from drizzle.__drizzle_migrations) as migration_count
     `)) as unknown as {
       rows: { customer_wallets: number; treasury_wallets: number; migration_count: number }[];
