@@ -554,6 +554,8 @@ type Withdrawal = {
   network: string;
   address: string;
   requestedAt: string;
+  reviewReason?: string[];
+  failureDetail?: string | null;
 };
 
 function CryptoSend() {
@@ -603,14 +605,23 @@ function CryptoSend() {
   }
 
   if (step === "done" && withdrawal) {
+    const needsReview = withdrawal.status === "awaiting_approval";
+    const failed = withdrawal.status === "failed" || withdrawal.status === "cancelled";
+    const completed = withdrawal.status === "completed";
     return (
       <SuccessCard
-        title="Withdrawal requested"
+        title={needsReview ? "Withdrawal needs review" : failed ? "Withdrawal not completed" : completed ? "Withdrawal complete" : "Withdrawal sent"}
         actions={<><Button asChild variant="outline"><Link href="/app/activity">Track status</Link></Button><Button asChild><Link href="/app/send">Done</Link></Button></>}
         note={
-          <Note tone="warning" title="Pending review">
-            Your balance is reserved while this request is reviewed.
-          </Note>
+          needsReview ? (
+            <Note tone="warning" title="Review required">Your balance is reserved while this withdrawal is reviewed.</Note>
+          ) : failed ? (
+            <Note tone="negative" title="Not sent">The reservation was released.</Note>
+          ) : completed ? (
+            <Note tone="positive" title="Completed">The recipient transfer is complete.</Note>
+          ) : (
+            <Note tone="neutral" title="Processing">Your withdrawal was submitted to the network.</Note>
+          )
         }
       >
         <span className="num text-ink">{fmtAmount(Number(withdrawal.amount), "USDC")}</span> to {withdrawal.address.slice(0, 6)}…{withdrawal.address.slice(-4)} on {withdrawal.network}.

@@ -335,13 +335,13 @@ describeDb("Circle ledger integration (isolated database)", () => {
       amount: "10",
       idempotencyKey: "integration-withdraw-1",
     });
-    expect(withdrawal.status).toBe("awaiting_approval");
+    expect(withdrawal.status).toBe("approved");
+    expect((withdrawal.metadata as Record<string, unknown>).approvalMode).toBe("automatic");
 
     let balance = await pool.query("select amount from balances where user_id = $1 and asset = 'USDC'", [userId]);
     expect(Number(balance.rows[0].amount)).toBe(89.7);
 
-    await approveWithdrawal(withdrawal.id, "admin@damfi.test");
-    const submitted = await executeWithdrawal(withdrawal.id, "admin@damfi.test");
+    const submitted = await executeWithdrawal(withdrawal.id, "system:auto-withdrawal");
     expect(submitted.status).toBe("submitted");
     expect(submitted.circleTransactionId).toBe(nextProviderTx);
     expect(lastTransferBody?.walletId).toBe(treasuryWalletId);
@@ -378,6 +378,28 @@ describeDb("Circle ledger integration (isolated database)", () => {
     expect(status.rows[0].status).toBe("completed");
   });
 
+  it("holds a genuinely high-risk withdrawal for manual review", async () => {
+    process.env.CIRCLE_WITHDRAWAL_FORCE_REVIEW = "true";
+    try {
+      const { withdrawal } = await createWithdrawalRequest({
+        user: { id: userId, kycStatus: "verified" } as never,
+        asset: "USDC",
+        network: "Base",
+        address: destination,
+        amount: "1",
+        idempotencyKey: "integration-review-required",
+      });
+      expect(withdrawal.status).toBe("awaiting_approval");
+      expect((withdrawal.metadata as Record<string, unknown>).approvalMode).toBe("manual");
+      expect(((withdrawal.metadata as Record<string, unknown>).reviewReasons as string[]).length).toBeGreaterThan(0);
+      await approveWithdrawal(withdrawal.id, "admin@damfi.test");
+      const approved = await pool.query("select status from withdrawal_requests where id = $1", [withdrawal.id]);
+      expect(approved.rows[0].status).toBe("approved");
+    } finally {
+      process.env.CIRCLE_WITHDRAWAL_FORCE_REVIEW = "false";
+    }
+  });
+
   it("releases the reservation after a definitive Circle rejection", async () => {
     failNextTransfer = true;
     const { withdrawal } = await createWithdrawalRequest({
@@ -388,8 +410,7 @@ describeDb("Circle ledger integration (isolated database)", () => {
       amount: "10",
       idempotencyKey: "integration-withdraw-2",
     });
-    await approveWithdrawal(withdrawal.id, "admin@damfi.test");
-    await expect(executeWithdrawal(withdrawal.id, "admin@damfi.test")).rejects.toMatchObject({ status: 400 });
+    await expect(executeWithdrawal(withdrawal.id, "system:auto-withdrawal")).rejects.toMatchObject({ status: 400 });
 
     const balance = await pool.query("select amount from balances where user_id = $1 and asset = 'USDC'", [userId]);
     expect(Number(balance.rows[0].amount)).toBe(100);
@@ -458,9 +479,8 @@ describeDb("Circle ledger integration (isolated database)", () => {
       amount: "1",
       idempotencyKey: "integration-withdraw-duplicate",
     });
-    await approveWithdrawal(withdrawal.id, "admin@damfi.test");
-    await executeWithdrawal(withdrawal.id, "admin@damfi.test");
-    await expect(executeWithdrawal(withdrawal.id, "admin@damfi.test")).rejects.toMatchObject({ status: 409 });
+    await executeWithdrawal(withdrawal.id, "system:auto-withdrawal");
+    await expect(executeWithdrawal(withdrawal.id, "system:auto-withdrawal")).rejects.toMatchObject({ status: 409 });
     expect(transferPosts).toBe(1);
     const rows = await pool.query("select count(*)::int as n from withdrawal_requests where user_id = $1", [userId]);
     expect(rows.rows[0].n).toBe(1);

@@ -4,6 +4,7 @@ import { publicCircleConfig } from "@/lib/circle/config";
 import { CIRCLE_ASSETS, circleNetworks } from "@/lib/circle/catalog";
 import { getCircleReadiness } from "@/lib/circle/readiness-server";
 import { LEDGER_DECIMAL_SCALE } from "@/lib/decimal";
+import { getReviewPolicy } from "@/lib/circle/review-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -13,6 +14,7 @@ export default async function CircleConfigurationPage() {
   await requireAdmin();
   const config = publicCircleConfig();
   const readiness = await getCircleReadiness();
+  const reviewPolicy = getReviewPolicy();
   const missingRequirements = [...new Set(
     readiness.capabilities.flatMap((entry) => [...entry.missing, ...entry.approvalDependencies]),
   )];
@@ -43,6 +45,21 @@ export default async function CircleConfigurationPage() {
               <dt className="text-ink-muted">{key}</dt>
               <dd className="break-all font-mono text-[0.6875rem] text-ink-2">{value}</dd>
             </div>
+          ))}
+        </dl>
+      </section>
+
+      <section className="mt-6 border border-[var(--line)] bg-[var(--surface)]">
+        <div className="border-b border-[var(--line)] px-4 py-3 text-[0.875rem] font-semibold">Withdrawal review policy</div>
+        <dl className="divide-y divide-[var(--line)] px-4 text-[0.8125rem]">
+          {[
+            ["Automatic approval", reviewPolicy.autoApprove ? "Enabled" : "Disabled"],
+            ["Automatic review threshold", `${reviewPolicy.thresholdUsd} USD`],
+            ["Force review", reviewPolicy.forceReview ? "Enabled" : "Disabled"],
+            ["Manual-review networks", reviewPolicy.reviewNetworks.join(", ") || "None"],
+            ["Manual-review countries", reviewPolicy.reviewCountries.join(", ") || "None"],
+          ].map(([key, value]) => (
+            <div key={key} className="flex items-center justify-between gap-4 py-2.5"><dt className="text-ink-muted">{key}</dt><dd className="font-mono text-[0.6875rem] text-ink-2">{value}</dd></div>
           ))}
         </dl>
       </section>

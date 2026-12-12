@@ -3,7 +3,8 @@ import { requireKyc, requireUser } from "@/lib/auth";
 import { ApiError, assertSameOrigin, readJson, route } from "@/lib/http";
 import { enforceRateLimit, userKey } from "@/lib/rate-limit";
 import { getCircleCapabilities } from "@/lib/circle/capabilities";
-import { createWithdrawalRequest, publicWithdrawal } from "@/lib/circle/withdrawals";
+import { createWithdrawalRequest, executeWithdrawal, getOwnWithdrawal, publicWithdrawal } from "@/lib/circle/withdrawals";
+import { writeAdminAudit } from "@/lib/admin-access";
 import { circleWithdrawalSchema } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
@@ -11,8 +12,9 @@ export const dynamic = "force-dynamic";
 /**
  * POST /api/circle/withdrawals — create a reserved withdrawal request.
  *
- * This does not submit a provider transaction. It reserves the customer's
- * balance and queues the request for admin approval and submission.
+ * Reserves the customer's balance, applies the configured review policy, and
+ * automatically submits ordinary eligible withdrawals to Circle. Manual review
+ * is reserved for explicitly configured policy conditions.
  */
 export const POST = route(async (req: Request) => {
   assertSameOrigin(req);
@@ -35,7 +37,7 @@ export const POST = route(async (req: Request) => {
   const parsed = circleWithdrawalSchema.safeParse(await readJson(req));
   if (!parsed.success) throw new ApiError(400, parsed.error.issues[0]?.message ?? "Check the withdrawal details");
 
-  const { withdrawal, duplicate } = await createWithdrawalRequest({
+  const { withdrawal: created, duplicate } = await createWithdrawalRequest({
     user,
     asset: parsed.data.asset,
     network: parsed.data.network,
@@ -44,15 +46,42 @@ export const POST = route(async (req: Request) => {
     idempotencyKey: suppliedKey,
   });
 
+  let withdrawal = created;
+  const approvalMode = (created.metadata as Record<string, unknown>)?.approvalMode;
+  if (created.status === "approved" && approvalMode === "automatic") {
+    try {
+      withdrawal = await executeWithdrawal(created.id, "system:auto-withdrawal");
+      await writeAdminAudit({
+        actorEmail: "system:auto-withdrawal",
+        action: "circle.withdrawal.auto_submit",
+        entity: "withdrawal",
+        entityId: created.id,
+        after: { status: withdrawal.status, circleTransactionId: withdrawal.circleTransactionId },
+        reason: "Automatic withdrawal policy satisfied",
+      });
+    } catch {
+      withdrawal = (await getOwnWithdrawal(user.id, created.id)) ?? created;
+    }
+  }
+
+  const reviewRequired = withdrawal.status === "awaiting_approval";
+  const uncertain = withdrawal.status === "submission_uncertain";
   return NextResponse.json(
     {
       ok: true,
       duplicate,
+      reviewRequired,
       withdrawal: publicWithdrawal(withdrawal),
-      next: duplicate
-        ? "This request was already received."
-        : "Your request is reserved and awaits review before it is sent to the network.",
+      next: reviewRequired
+        ? "This withdrawal requires review before it can be sent."
+        : withdrawal.status === "completed"
+          ? "Your withdrawal is complete."
+          : uncertain
+            ? "Your withdrawal is being reconciled. Do not resubmit."
+            : withdrawal.status === "failed"
+              ? "Your withdrawal could not be submitted. The reservation was released."
+              : "Your withdrawal was submitted to the network.",
     },
-    { status: duplicate ? 200 : 201 },
+    { status: uncertain ? 202 : duplicate ? 200 : 201 },
   );
 });

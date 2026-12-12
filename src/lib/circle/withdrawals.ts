@@ -13,6 +13,7 @@ import { CircleError, isDefinitiveCircleRejection } from "./errors";
 import { assertTreasuryCapacity, getNetworkWithdrawalLiquidity, getTreasuryLiquidity, resolveTreasury } from "./treasury";
 import { createTransfer, getTransaction, type CircleTransaction } from "./transactions";
 import { releaseCircleWithdrawal, reserveCircleWithdrawal, settleCircleWithdrawal } from "./ledger";
+import { evaluateWithdrawalReview } from "./review-policy";
 
 /**
  * Customer withdrawal lifecycle.
@@ -150,6 +151,8 @@ export async function createWithdrawalRequest(input: CreateWithdrawalInput): Pro
 
   const amountDb = toDbFixed8(amount);
   const total = toDbFixed8(amount + fee);
+  const review = evaluateWithdrawalReview({ user: input.user, network: network.id, amount: amountDb });
+  const automatic = !review.required;
 
   const inserted = await db.transaction(async (tx) => {
     const transferId = crypto.randomUUID();
@@ -205,10 +208,13 @@ export async function createWithdrawalRequest(input: CreateWithdrawalInput): Pro
         amount: amountDb,
         fee: feeDb,
         total,
-        status: "awaiting_approval",
+        status: automatic ? "approved" : "awaiting_approval",
         idempotencyKey,
         circleWalletRecordId: treasury.walletRecordId,
         treasuryId: treasury.id,
+        reviewedBy: automatic ? "system:auto-withdrawal" : null,
+        reviewedAt: automatic ? new Date() : null,
+        approvedAt: automatic ? new Date() : null,
         metadata: {
           provider: "circle",
           tokenId,
@@ -217,13 +223,16 @@ export async function createWithdrawalRequest(input: CreateWithdrawalInput): Pro
           pricingVersion: pricing.crypto_withdrawal.version,
           reserveJournalId: journalId,
           ledgerTransactionId: transferId,
+          approvalMode: automatic ? "automatic" : "manual",
+          reviewReasons: review.reasons,
+          reviewPolicy: review.policy,
         },
       })
       .returning();
 
     await tx
       .update(transactions)
-      .set({ meta: { provider: "circle", network: network.id, blockchain, address: input.address, phase: "reserved", withdrawalId: transferId, reserveJournalId: journalId, source: "treasury", treasuryId: treasury.id } })
+      .set({ meta: { provider: "circle", network: network.id, blockchain, address: input.address, phase: "reserved", withdrawalId: transferId, reserveJournalId: journalId, source: "treasury", treasuryId: treasury.id, approvalMode: automatic ? "automatic" : "manual", reviewReasons: review.reasons } })
       .where(eq(transactions.id, transferId));
 
     return withdrawal;
@@ -592,6 +601,7 @@ export function publicWithdrawal(row: WithdrawalRequestRow) {
     submittedAt: row.submittedAt,
     completedAt: row.completedAt,
     circleTransactionId: row.circleTransactionId,
+    reviewReason: row.status === "awaiting_approval" ? ((row.metadata as Record<string, unknown>)?.reviewReasons as string[] | undefined) ?? [] : [],
     failureCode: row.failureCode,
     failureDetail: row.failureDetail,
     rejectionReason: row.rejectionReason,

@@ -58,3 +58,34 @@ Base Sepolia and Ethereum Sepolia treasury wallets were registered and funded. B
 - Ethereum customer wallet held 0 USDC while its 20 USDC treasury funded the withdrawal.
 - Ethereum recipient on-chain USDC balance increased by 1.00.
 - Customer ledger debited 1.03 (1.00 principal + 0.03 DamFi fee) for each test.
+
+## Automatic withdrawal execution
+
+Root cause of universal "Pending Review": `createWithdrawalRequest` hardcoded
+`status = awaiting_approval`, and the customer API never called the submission
+service. Admin approval/submission were therefore required for every request.
+
+The review decision now comes from `src/lib/circle/review-policy.ts`:
+
+- `CIRCLE_WITHDRAWAL_AUTO_APPROVE` (default true)
+- `CIRCLE_WITHDRAWAL_REVIEW_THRESHOLD_USD` (default 1000)
+- `CIRCLE_WITHDRAWAL_REVIEW_NETWORKS` (comma-separated)
+- `CIRCLE_WITHDRAWAL_REVIEW_COUNTRIES` (comma-separated)
+- `CIRCLE_WITHDRAWAL_FORCE_REVIEW`
+
+A passing ordinary withdrawal is reserved and marked internally approved with
+reviewer `system:auto-withdrawal`; the API immediately submits it to Circle from
+the registered treasury. Only policy-triggered requests remain
+`awaiting_approval`. The decision, reasons and policy snapshot are stored in the
+withdrawal and ledger transaction metadata, and auto-submit is written to the
+admin audit log.
+
+Actual sandbox verification:
+
+- Base withdrawal `ca8aabee-c0e3-461a-bc7a-63b77777ae1a`
+- Circle transaction `a874aede-1fce-5101-8d69-b3c991df727f`
+- Source: treasury `6c17715e…`
+- Principal: 1.00 USDC; DamFi fee: 0.03 USDC
+- Circle `COMPLETE`; chain block `70,897,838`, 1,193 confirmations, finalized
+- No admin approval call
+- Duplicate idempotency key returned the same request without another transfer

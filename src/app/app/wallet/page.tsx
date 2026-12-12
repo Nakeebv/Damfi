@@ -108,6 +108,15 @@ function chainProgress(chain: {
   return chain.state;
 }
 
+function customerWithdrawalStatus(status: string) {
+  if (status === "awaiting_approval") return "Review required";
+  if (status === "approved" || status === "submitting" || status === "submitted") return "Processing";
+  if (status === "submission_uncertain") return "Processing";
+  if (status === "completed") return "Completed";
+  if (status === "failed" || status === "cancelled") return "Failed";
+  return status.replaceAll("_", " ");
+}
+
 export default function WalletPage() {
   const { wallet, loading, error, reload } = useWallet();
   const [circle, setCircle] = useState<CircleData | null>(null);
@@ -457,7 +466,7 @@ export default function WalletPage() {
                     <div className="min-w-0">
                       <div className="text-[0.8125rem] font-semibold text-ink">Withdrawal · USDC · {withdrawal.network}</div>
                       <div className="mt-0.5 font-mono text-[0.5625rem] uppercase tracking-[0.06em] text-ink-muted">
-                        {new Date(withdrawal.requestedAt).toLocaleDateString()} · {withdrawal.status.replaceAll("_", " ")}
+                        {new Date(withdrawal.requestedAt).toLocaleDateString()} · {customerWithdrawalStatus(withdrawal.status)}
                       </div>
                       {withdrawal.txHash ? (
                         <div className="mt-0.5 break-all font-mono text-[0.5625rem] text-ink-muted">{withdrawal.txHash}</div>
@@ -471,7 +480,7 @@ export default function WalletPage() {
                     </div>
                     <div className="text-right">
                       <div className="num text-[0.8125rem] font-semibold text-ink">−{withdrawal.amount} USDC</div>
-                      <div className="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-ink-muted">{withdrawal.status.replaceAll("_", " ")}</div>
+                      <div className="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-ink-muted">{customerWithdrawalStatus(withdrawal.status)}</div>
                     </div>
                   </li>
                 ))}
