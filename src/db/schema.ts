@@ -563,6 +563,30 @@ export const withdrawalRequests = pgTable(
   ],
 );
 
+/** Independent blockchain provider health observations. */
+export const chainProviderHealth = pgTable(
+  "chain_provider_health",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    provider: text("provider").notNull(),
+    environment: text("environment").notNull(),
+    network: text("network").notNull(),
+    configured: boolean("configured").notNull().default(false),
+    healthy: boolean("healthy").notNull().default(false),
+    latencyMs: integer("latency_ms"),
+    consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+    lastBlock: bigint("last_block", { mode: "number" }),
+    lastSuccessAt: timestamp("last_success_at", { withTimezone: true }),
+    lastFailureAt: timestamp("last_failure_at", { withTimezone: true }),
+    lastError: text("last_error"),
+    checkedAt: timestamp("checked_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("chain_provider_health_key").on(t.provider, t.environment, t.network),
+    index("chain_provider_health_checked_idx").on(t.checkedAt),
+  ],
+);
+
 /**
  * Circle webhook subscriptions registered for an environment. The provider id
  * is the durable reference; the endpoint must be public HTTPS.

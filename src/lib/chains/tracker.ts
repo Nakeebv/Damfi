@@ -1,9 +1,10 @@
 import { and, asc, eq, isNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { circleTransactions, circleWallets, type circleTransactions as circleTransactionsType } from "@/db/schema";
+import { parseDecimal } from "@/lib/decimal";
 import { getCircleConfig } from "@/lib/circle/config";
 import { chainNetworkByBlockchain } from "./config";
-import { ChainProviderError, decodeTransferLog, evmProvider, type EvmReceipt } from "./evm";
+import { ChainProviderError, decodeTransferLog, evmProvider, FailoverEvmProvider, type EvmProvider, type EvmReceipt } from "./evm";
 import { solanaProvider } from "./solana";
 import { evmChainState, solanaChainState } from "./confirmation";
 
@@ -30,7 +31,7 @@ async function walletAddress(row: CircleTxRow): Promise<string | null> {
 function matchingTransfer(receipt: EvmReceipt, row: CircleTxRow, networkToken: string, wallet: string | null) {
   const dest = row.transactionType === "INBOUND" ? wallet : row.destinationAddress;
   if (!dest) return null;
-  const expected = BigInt(Math.round(Number(row.amount) * 1_000_000));
+  const expected = parseDecimal(row.amount) / 10n ** 12n;
   return receipt.logs
     .map(decodeTransferLog)
     .filter((transfer): transfer is NonNullable<typeof transfer> => Boolean(transfer))
@@ -47,6 +48,8 @@ async function refreshEvm(row: CircleTxRow, network: ReturnType<typeof chainNetw
   const provider = evmProvider(network);
   const checkedAt = now();
   try {
+    const actualChainId = await provider.chainId();
+    if (actualChainId !== network.chainId) throw new ChainProviderError(`Chain id mismatch: expected ${network.chainId}, received ${actualChainId}`, false);
     const [latest, receipt, tx] = await Promise.all([
       provider.blockNumber(),
       provider.receipt(row.txHash),
@@ -100,7 +103,7 @@ async function refreshEvm(row: CircleTxRow, network: ReturnType<typeof chainNetw
       chainLastCheckedAt: checkedAt,
       chainObservedAt: checkedAt,
       chainEvidence: {
-        provider: provider.name,
+        provider: provider instanceof FailoverEvmProvider ? provider.lastProvider : provider.name,
         txStatus: receipt.status,
         latestBlock: latest,
         blockNumber: receipt.blockNumber,
@@ -115,7 +118,7 @@ async function refreshEvm(row: CircleTxRow, network: ReturnType<typeof chainNetw
     await db.update(circleTransactions).set({
       chainFailureReason: detail,
       chainLastCheckedAt: checkedAt,
-      chainEvidence: { provider: provider.name, error: detail, retryable: error instanceof ChainProviderError ? error.retryable : true },
+      chainEvidence: { provider: provider instanceof FailoverEvmProvider ? provider.lastProvider : provider.name, error: detail, retryable: error instanceof ChainProviderError ? error.retryable : true },
     }).where(eq(circleTransactions.id, row.id));
   }
 }

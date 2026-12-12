@@ -14,6 +14,8 @@ export type ChainNetwork = {
   requiredConfirmations: number;
   explorerBase: string;
   rpcUrl: string;
+  /** Server-only Chainstack RPC endpoint; null when not configured. */
+  chainstackRpcUrl: string | null;
   /** Etherscan V2 chain id; same as chainId for supported EVM chains. */
   etherscanChainId: number | null;
 };
@@ -56,6 +58,27 @@ function explorerBase(networkId: string, environment: CircleEnvironment): string
   return (environment === "sandbox" ? TEST_EXPLORERS : EXPLORERS)[networkId] ?? "";
 }
 
+const CHAINSTACK_ENV: Record<string, Record<CircleEnvironment, string>> = {
+  Ethereum: { production: "CHAINSTACK_ETHEREUM_MAINNET_RPC_URL", sandbox: "CHAINSTACK_ETHEREUM_SEPOLIA_RPC_URL" },
+  Base: { production: "CHAINSTACK_BASE_MAINNET_RPC_URL", sandbox: "CHAINSTACK_BASE_SEPOLIA_RPC_URL" },
+  Arbitrum: { production: "CHAINSTACK_ARBITRUM_MAINNET_RPC_URL", sandbox: "CHAINSTACK_ARBITRUM_SEPOLIA_RPC_URL" },
+  Optimism: { production: "CHAINSTACK_OPTIMISM_MAINNET_RPC_URL", sandbox: "CHAINSTACK_OPTIMISM_SEPOLIA_RPC_URL" },
+  PolygonPos: { production: "CHAINSTACK_POLYGON_MAINNET_RPC_URL", sandbox: "CHAINSTACK_POLYGON_AMOY_RPC_URL" },
+};
+
+function chainstackRpc(networkId: string, environment: CircleEnvironment): string | null {
+  const key = CHAINSTACK_ENV[networkId]?.[environment];
+  const raw = key ? process.env[key]?.trim() : "";
+  if (!raw) return null;
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== "https:" || url.username || url.password) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 const BLOCKCHAINS: Record<CircleEnvironment, Record<string, string>> = {
   sandbox: {
     Ethereum: "ETH-SEPOLIA",
@@ -83,6 +106,7 @@ export function chainNetworkByBlockchain(blockchain: string, environment: Circle
       requiredConfirmations: 0,
       explorerBase: TEST_EXPLORERS.Solana,
       rpcUrl: environment === "sandbox" ? "https://api.devnet.solana.com" : "https://api.mainnet-beta.solana.com",
+      chainstackRpcUrl: null,
       etherscanChainId: null,
     };
   }
@@ -99,6 +123,7 @@ export function chainNetworkByBlockchain(blockchain: string, environment: Circle
     requiredConfirmations: cfg.confirmations,
     explorerBase: explorerBase(networkId, environment),
     rpcUrl: cfg.rpc,
+    chainstackRpcUrl: chainstackRpc(networkId, environment),
     etherscanChainId: cfg.chainId,
   };
 }

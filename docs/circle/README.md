@@ -57,3 +57,4 @@ is authorized by this documentation.
 | [production-readiness.md](../production-readiness.md) | Sandbox, production, blocked and unavailable capability status |
 | [crypto-receipts.md](../crypto-receipts.md) | Professional crypto receipt, chain evidence and testnet explorer rules |
 | [noah-usd-payouts.md](../noah-usd-payouts.md) | Verified Noah payout model limitation and required provider authorization |
+| [chainstack.md](../chainstack.md) | Chainstack provider, failover, health and live-verification limitations |

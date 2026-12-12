@@ -49,11 +49,17 @@ export type EvmTokenTransfer = {
   amountRaw: string;
 };
 
+export type EvmBlock = { number: number; hash: string; parentHash: string };
+
 export type EvmProvider = {
-  name: "etherscan-v2" | "json-rpc";
+  name: "etherscan-v2" | "json-rpc" | "chainstack" | "failover";
+  chainId(): Promise<number>;
   transaction(hash: string): Promise<EvmTransaction | null>;
   receipt(hash: string): Promise<EvmReceipt | null>;
   blockNumber(): Promise<number>;
+  block(number: number): Promise<EvmBlock | null>;
+  balance(address: string, block?: number | "latest"): Promise<string>;
+  call(to: string, data: string, block?: number | "latest"): Promise<string>;
   tokenTransfers(input: { address: string; tokenAddress: string; fromBlock: number; toBlock: number }): Promise<EvmTokenTransfer[]>;
 };
 
@@ -114,15 +120,17 @@ function normalizeReceipt(result: Record<string, unknown>): EvmReceipt | null {
 }
 
 export class JsonRpcEvmProvider implements EvmProvider {
-  name = "json-rpc" as const;
+  name: "json-rpc" | "chainstack";
   private id = 0;
   constructor(
     private readonly network: ChainNetwork,
     private readonly fetchImpl: typeof fetch = fetch,
-  ) {}
+    private readonly url = network.rpcUrl,
+    name: "json-rpc" | "chainstack" = "json-rpc",
+  ) { this.name = name; }
 
-  private async call<T>(method: string, params: unknown[]): Promise<T> {
-    const response = await this.fetchImpl(this.network.rpcUrl, {
+  private async rpcCall<T>(method: string, params: unknown[]): Promise<T> {
+    const response = await this.fetchImpl(this.url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: ++this.id, method, params }),
@@ -134,8 +142,15 @@ export class JsonRpcEvmProvider implements EvmProvider {
     return payload.result as T;
   }
 
+  async chainId(): Promise<number> {
+    const result = await this.rpcCall<string>("eth_chainId", []);
+    const value = num(result);
+    if (value === null) throw new ChainProviderError("RPC returned an invalid chain id");
+    return value;
+  }
+
   async transaction(hash: string): Promise<EvmTransaction | null> {
-    const result = await this.call<Record<string, unknown> | null>("eth_getTransactionByHash", [hash]);
+    const result = await this.rpcCall<Record<string, unknown> | null>("eth_getTransactionByHash", [hash]);
     if (!result) return null;
     return {
       hash,
@@ -150,20 +165,42 @@ export class JsonRpcEvmProvider implements EvmProvider {
   }
 
   async receipt(hash: string): Promise<EvmReceipt | null> {
-    const result = await this.call<Record<string, unknown> | null>("eth_getTransactionReceipt", [hash]);
+    const result = await this.rpcCall<Record<string, unknown> | null>("eth_getTransactionReceipt", [hash]);
     return result ? normalizeReceipt(result) : null;
   }
 
   async blockNumber(): Promise<number> {
-    const result = await this.call<string>("eth_blockNumber", []);
+    const result = await this.rpcCall<string>("eth_blockNumber", []);
     const value = num(result);
     if (value === null) throw new ChainProviderError("RPC returned an invalid block number");
     return value;
   }
 
+  async block(number: number): Promise<EvmBlock | null> {
+    const result = await this.rpcCall<Record<string, unknown> | null>("eth_getBlockByNumber", [hex(number), false]);
+    if (!result) return null;
+    const value = num(result.number);
+    if (value === null) return null;
+    return { number: value, hash: String(result.hash ?? ""), parentHash: String(result.parentHash ?? "") };
+  }
+
+  async balance(address: string, block: number | "latest" = "latest"): Promise<string> {
+    const tag = block === "latest" ? "latest" : hex(block);
+    const result = await this.rpcCall<string>("eth_getBalance", [address, tag]);
+    if (typeof result !== "string") throw new ChainProviderError("RPC returned an invalid balance");
+    return result;
+  }
+
+  async call(to: string, data: string, block: number | "latest" = "latest"): Promise<string> {
+    const tag = block === "latest" ? "latest" : hex(block);
+    const result = await this.rpcCall<string>("eth_call", [{ to, data }, tag]);
+    if (typeof result !== "string") throw new ChainProviderError("RPC returned an invalid call result");
+    return result;
+  }
+
   async tokenTransfers(input: { address: string; tokenAddress: string; fromBlock: number; toBlock: number }): Promise<EvmTokenTransfer[]> {
     const padded = `0x${input.address.toLowerCase().replace(/^0x/, "").padStart(64, "0")}`;
-    const logs = await this.call<Record<string, unknown>[]>("eth_getLogs", [{
+    const logs = await this.rpcCall<Record<string, unknown>[]>("eth_getLogs", [{
       address: input.tokenAddress,
       fromBlock: hex(input.fromBlock),
       toBlock: hex(input.toBlock),
@@ -204,6 +241,13 @@ export class EtherscanV2Provider implements EvmProvider {
     return payload.result as T;
   }
 
+  async chainId(): Promise<number> {
+    const result = await this.get<string>({ module: "proxy", action: "eth_chainId" });
+    const value = num(result);
+    if (value === null) throw new ChainProviderError("Etherscan returned an invalid chain id");
+    return value;
+  }
+
   async transaction(hash: string): Promise<EvmTransaction | null> {
     const result = await this.get<Record<string, unknown> | null>({ module: "proxy", action: "eth_getTransactionByHash", txhash: hash });
     if (!result) return null;
@@ -229,6 +273,22 @@ export class EtherscanV2Provider implements EvmProvider {
     const value = num(result);
     if (value === null) throw new ChainProviderError("Etherscan returned an invalid block number");
     return value;
+  }
+
+  async block(number: number): Promise<EvmBlock | null> {
+    const result = await this.get<Record<string, unknown> | null>({ module: "proxy", action: "eth_getBlockByNumber", tag: hex(number), boolean: "false" });
+    if (!result) return null;
+    const value = num(result.number);
+    if (value === null) return null;
+    return { number: value, hash: String(result.hash ?? ""), parentHash: String(result.parentHash ?? "") };
+  }
+
+  async balance(address: string, block: number | "latest" = "latest"): Promise<string> {
+    return this.get<string>({ module: "proxy", action: "eth_getBalance", address, tag: block === "latest" ? "latest" : hex(block) });
+  }
+
+  async call(to: string, data: string, block: number | "latest" = "latest"): Promise<string> {
+    return this.get<string>({ module: "proxy", action: "eth_call", to, data, tag: block === "latest" ? "latest" : hex(block) });
   }
 
   async tokenTransfers(input: { address: string; tokenAddress: string; fromBlock: number; toBlock: number }): Promise<EvmTokenTransfer[]> {
@@ -259,9 +319,53 @@ export class EtherscanV2Provider implements EvmProvider {
   }
 }
 
+export class FailoverEvmProvider implements EvmProvider {
+  name: "failover" = "failover";
+  lastProvider = "none";
+  private failures = new Map<string, number>();
+  private openUntil = new Map<string, number>();
+
+  constructor(private readonly providers: EvmProvider[]) {}
+
+  private async attempt<T>(operation: (provider: EvmProvider) => Promise<T>): Promise<T> {
+    let lastError: unknown = null;
+    for (const provider of this.providers) {
+      if ((this.openUntil.get(provider.name) ?? 0) > Date.now()) continue;
+      try {
+        const value = await operation(provider);
+        this.failures.set(provider.name, 0);
+        this.openUntil.delete(provider.name);
+        this.lastProvider = provider.name;
+        return value;
+      } catch (error) {
+        lastError = error;
+        const failures = (this.failures.get(provider.name) ?? 0) + 1;
+        this.failures.set(provider.name, failures);
+        if (failures >= 3) this.openUntil.set(provider.name, Date.now() + 30_000);
+      }
+    }
+    throw lastError ?? new ChainProviderError("No chain provider is available", true);
+  }
+
+  chainId() { return this.attempt((p) => p.chainId()); }
+  transaction(hash: string) { return this.attempt((p) => p.transaction(hash)); }
+  receipt(hash: string) { return this.attempt((p) => p.receipt(hash)); }
+  blockNumber() { return this.attempt((p) => p.blockNumber()); }
+  block(number: number) { return this.attempt((p) => p.block(number)); }
+  balance(address: string, block?: number | "latest") { return this.attempt((p) => p.balance(address, block)); }
+  call(to: string, data: string, block?: number | "latest") { return this.attempt((p) => p.call(to, data, block)); }
+  tokenTransfers(input: { address: string; tokenAddress: string; fromBlock: number; toBlock: number }) {
+    return this.attempt((p) => p.tokenTransfers(input));
+  }
+}
+
 export function evmProvider(network: ChainNetwork): EvmProvider {
+  const providers: EvmProvider[] = [];
+  if (network.chainstackRpcUrl) providers.push(new JsonRpcEvmProvider(network, fetch, network.chainstackRpcUrl, "chainstack"));
   const key = process.env.ETHERSCAN_API_KEY?.trim();
-  return key ? new EtherscanV2Provider(network, key) : new JsonRpcEvmProvider(network);
+  if (key) providers.push(new EtherscanV2Provider(network, key));
+  providers.push(new JsonRpcEvmProvider(network));
+  return providers.length === 1 ? providers[0] : new FailoverEvmProvider(providers);
 }
 
 export { decodeTransferLog };

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { decodeTransferLog } from "@/lib/chains/evm";
+import { decodeTransferLog, FailoverEvmProvider, type EvmProvider } from "@/lib/chains/evm";
 import { calculateConfirmations, evmChainState, solanaChainState } from "@/lib/chains/confirmation";
 import { chainExplorerUrl, chainNetworkByBlockchain } from "@/lib/chains/config";
 import { JsonRpcEvmProvider } from "@/lib/chains/evm";
@@ -45,6 +45,48 @@ describe("chain tracking primitives", () => {
     expect(ethereum?.usdcAddress.toLowerCase()).toBe("0x1c7d4b196cb0c7b01d743fbc6116a902379c7238");
     expect(chainExplorerUrl(ethereum!, "0xabc")).toBe("https://sepolia.etherscan.io/tx/0xabc");
     expect(chainExplorerUrl(chainNetworkByBlockchain("SOL-DEVNET", "sandbox")!, "sig")).toBe("https://solscan.io/tx/sig?cluster=devnet");
+  });
+
+  it("fails over to an independent provider and opens a circuit after repeated failures", async () => {
+    let primaryCalls = 0;
+    const primary = {
+      name: "chainstack" as const,
+      chainId: async () => { primaryCalls += 1; throw new Error("primary unavailable"); },
+      transaction: async () => null,
+      receipt: async () => null,
+      blockNumber: async () => 1,
+      block: async () => null,
+      balance: async () => "0x0",
+      call: async () => "0x",
+      tokenTransfers: async () => [],
+    } satisfies EvmProvider;
+    const fallback = {
+      name: "json-rpc" as const,
+      chainId: async () => 84532,
+      transaction: async () => null,
+      receipt: async () => null,
+      blockNumber: async () => 100,
+      block: async () => null,
+      balance: async () => "0x0",
+      call: async () => "0x",
+      tokenTransfers: async () => [],
+    } satisfies EvmProvider;
+    const provider = new FailoverEvmProvider([primary, fallback]);
+    expect(await provider.chainId()).toBe(84532);
+    expect(provider.lastProvider).toBe("json-rpc");
+    expect(primaryCalls).toBe(1);
+    await provider.chainId();
+    await provider.chainId();
+    await provider.chainId();
+    expect(primaryCalls).toBe(3);
+  });
+
+  it("validates a configured Chainstack endpoint per environment", () => {
+    const previous = process.env.CHAINSTACK_BASE_SEPOLIA_RPC_URL;
+    process.env.CHAINSTACK_BASE_SEPOLIA_RPC_URL = "https://base-sepolia.core.chainstack.com/secret";
+    const network = chainNetworkByBlockchain("BASE-SEPOLIA", "sandbox");
+    expect(network?.chainstackRpcUrl).toBe("https://base-sepolia.core.chainstack.com/secret");
+    process.env.CHAINSTACK_BASE_SEPOLIA_RPC_URL = previous;
   });
 
   it("reads an EVM receipt and block number through JSON-RPC", async () => {
