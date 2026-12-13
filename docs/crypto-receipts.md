@@ -21,6 +21,8 @@ Customer crypto activity uses the existing Forest Ledger detail sheet. The recei
   - deposit discovery, chain finality and ledger credit.
 - Review reasons only for genuinely policy-held withdrawals.
 
+Printing uses a dedicated body-level A4 document, not the application screen. The document uses the real DamFi logo, brand name and “Transaction Receipt” heading. Verified example: one A4 page (`/docs/evidence/crypto-receipt-a4.pdf`, `/docs/evidence/crypto-receipt-a4.png`).
+
 No timeline event, confirmation, block, hash or fee is fabricated.
 
 ## Explorer configuration

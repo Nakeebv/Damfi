@@ -784,3 +784,29 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
 }
+
+/* Dedicated A4 transaction receipt; never print application chrome. */
+@media print {
+  @page { size: A4; margin: 10mm; }
+  html, body { background: #fff !important; height: auto !important; overflow: visible !important; }
+  body > *:not(.receipt-print) { display: none !important; }
+  .receipt-print {
+    display: block !important;
+    position: static !important;
+    width: 190mm !important;
+    max-height: none !important;
+    overflow: visible !important;
+    margin: 0 auto !important;
+    color: #111 !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .receipt-print .amount-lg,
+  .receipt-print .num,
+  .receipt-print .eyebrow { color: #111 !important; }
+  .receipt-print section,
+  .receipt-print header,
+  .receipt-print footer { break-inside: avoid; page-break-inside: avoid; }
+}

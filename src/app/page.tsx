@@ -36,7 +36,7 @@ export default function LandingPage() {
   return (
     <div className="min-h-dvh bg-[var(--canvas)]">
       <header className="sticky top-0 z-50 border-b border-[var(--line)] bg-[var(--canvas)]/95">
-        <div className="container-page flex h-[4.5rem] items-center justify-between gap-6">
+        <div className="container-page flex h-[4.5rem] items-center justify-between gap-3 sm:gap-6">
           <Link href="/" aria-label={`${BRAND.product} home`} className="focus-ring rounded-[var(--r-sm)]">
             <Logo size={26} showParent />
           </Link>
@@ -50,7 +50,7 @@ export default function LandingPage() {
             </Link>
           </nav>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 sm:gap-2">
             <Button asChild variant="ghost" size="sm">
               <Link href="/login">Sign in</Link>
             </Button>

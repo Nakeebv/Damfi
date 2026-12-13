@@ -70,7 +70,7 @@ export default async function DesignPage() {
         </div>
       </header>
 
-      <main className="container-page max-w-[68rem] py-12 lg:py-16">
+      <main className="container-page max-w-[68rem] overflow-x-clip py-12 lg:py-16">
         <div className="eyebrow">Design system · Forest Ledger</div>
         <h1 className="mt-3 max-w-[44rem] type-h1">Warm paper. Deep forest. Ledger clarity.</h1>
         <p className="mt-4 max-w-[46rem] text-[0.9375rem] leading-relaxed text-ink-muted">

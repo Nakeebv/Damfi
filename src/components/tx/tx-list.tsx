@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowDownLeft,
   ArrowLeftRight,
@@ -23,6 +24,8 @@ import { Button } from "@/components/ui/button";
 import { StatusWord } from "@/components/finance/money";
 import type { TxRow } from "@/components/wallet-context";
 import { api } from "@/components/ui/client";
+import { Logo } from "@/components/brand/logo";
+import { BRAND } from "@/lib/brand";
 
 const ICONS: Record<string, typeof ArrowDownLeft> = {
   deposit: ArrowDownLeft,
@@ -223,11 +226,16 @@ const PROVIDER_STATUS: Record<string, string> = {
   FAILED: "Failed",
   DENIED: "Denied",
   CANCELLED: "Cancelled",
+  COMPLETED: "Completed",
+  SUBMITTED: "Submitted",
+  AWAITING_APPROVAL: "Review required",
+  SUBMISSION_UNCERTAIN: "Processing",
 };
 
 function providerLabel(status: string | null | undefined) {
   if (!status) return "Not available";
-  return PROVIDER_STATUS[status] ?? status.replaceAll("_", " ").toLowerCase();
+  const normalized = status.toUpperCase();
+  return PROVIDER_STATUS[normalized] ?? normalized.replaceAll("_", " ").toLowerCase();
 }
 
 function chainLabel(chain: ChainDetail | null) {
@@ -271,7 +279,7 @@ function CopyValue({ value, label }: { value: string; label: string }) {
   );
 }
 
-function Timeline({ detail }: { detail: CryptoDetail }) {
+function Timeline({ detail, compact = false }: { detail: CryptoDetail; compact?: boolean }) {
   const events: { label: string; at: string | null; state?: "done" | "active" | "failed" }[] = [];
   if (detail.withdrawal) {
     const w = detail.withdrawal;
@@ -294,21 +302,107 @@ function Timeline({ detail }: { detail: CryptoDetail }) {
   }
   if (!events.length) return null;
   return (
-    <section className="mt-6">
-      <div className="eyebrow">Lifecycle</div>
-      <ol className="mt-3 space-y-0">
+    <section className={compact ? "mt-2" : "mt-6"}>
+      {!compact ? <div className="eyebrow">Lifecycle</div> : null}
+      <ol className={compact ? "mt-1 grid grid-cols-2 gap-x-4" : "mt-3 space-y-0"}>
         {events.map((event, index) => (
-          <li key={`${event.label}-${index}`} className="relative flex gap-3 pb-4 last:pb-0">
-            {index < events.length - 1 ? <span className="absolute left-[5px] top-3 h-full w-px bg-[var(--line)]" aria-hidden /> : null}
-            <span className={cn("relative mt-1 h-[11px] w-[11px] shrink-0 rounded-full border-2", event.state === "failed" ? "border-negative bg-[var(--surface)]" : "border-positive bg-positive")} aria-hidden />
+          <li key={`${event.label}-${index}`} className={cn("relative flex gap-3", compact ? "py-0.5" : "pb-4 last:pb-0")}>
+            {!compact && index < events.length - 1 ? <span className="absolute left-[5px] top-3 h-full w-px bg-[var(--line)]" aria-hidden /> : null}
+            <span className={cn("relative mt-1 h-[11px] w-[11px] shrink-0 rounded-full border-2", compact ? "h-[7px] w-[7px]" : "", event.state === "failed" ? "border-negative bg-[var(--surface)]" : "border-positive bg-positive")} aria-hidden />
             <div className="min-w-0 flex-1">
-              <div className="text-[0.8125rem] font-medium text-ink-2">{event.label}</div>
-              {event.at ? <div className="mt-0.5 font-mono text-[0.5625rem] uppercase tracking-[0.06em] text-ink-muted">{fmtDateTime(event.at)}</div> : null}
+              <div className={cn("font-medium text-ink-2", compact ? "text-[8px] leading-tight" : "text-[0.8125rem]")}>{event.label}</div>
+              {event.at ? <div className={cn("mt-0.5 font-mono uppercase tracking-[0.06em] text-ink-muted", compact ? "text-[6.5px] leading-tight" : "text-[0.5625rem]")}>{fmtDateTime(event.at)}</div> : null}
             </div>
           </li>
         ))}
       </ol>
     </section>
+  );
+}
+
+function ReceiptDocument({ t, detail }: { t: TxRow; detail: CryptoDetail }) {
+  const withdrawal = detail.withdrawal;
+  const deposit = detail.deposit;
+  const chain = detail.chain;
+  const network = withdrawal?.network ?? deposit?.network ?? (typeof t.meta?.network === "string" ? t.meta.network : null);
+  const hash = detail.txHash;
+  const source = detail.sourceAddress;
+  const destination = detail.destinationAddress ?? withdrawal?.address ?? null;
+  const gasFee = formatGasFee(chain?.fee ?? null, network ?? undefined);
+  const status = withdrawal?.status ?? deposit?.state ?? t.status;
+  const total = withdrawal ? `${withdrawal.total} USDC` : `${deposit?.amount ?? Math.abs(Number(t.amount)).toFixed(2)} USDC`;
+  const fee = withdrawal?.fee ?? (Number(t.fee) > 0 ? t.fee : null);
+  const type = withdrawal ? "Crypto Withdrawal" : "Crypto Deposit";
+  const rows = [
+    ["Type", type],
+    ["Asset / amount", `${Math.abs(Number(t.amount)).toFixed(2)} ${t.asset}`],
+    ["Status", providerLabel(status)],
+    ["Network", network ?? "Not available"],
+    ["Date and time", fmtDateTime(withdrawal?.requestedAt ?? deposit?.firstSeenAt ?? t.createdAt)],
+    ["DamFi reference", t.id],
+    ["Principal", `${Math.abs(Number(t.amount)).toFixed(2)} ${t.asset}`],
+    ["DamFi fee", fee ? `${Number(fee).toFixed(2)} USDC` : "Not applicable"],
+    [withdrawal ? "Total debit" : "Total credit", withdrawal ? `${Number(withdrawal.total).toFixed(2)} USDC` : total],
+    ["Provider network fee", detail.fee ? `${detail.fee} USDC` : "Not reported"],
+    ["Blockchain gas fee", gasFee ?? (chain?.fee ? `${chain.fee} wei` : "Not reported")],
+  ];
+  const chainRows = [
+    ["Transaction hash", hash ?? "Not yet available"],
+    ["From", source ?? "Not available"],
+    ["To", destination ?? "Not available"],
+    ["Block / slot", chain?.blockNumber ? String(chain.blockNumber) : chain?.slot ? String(chain.slot) : "Not yet available"],
+    ["Confirmations", chain?.confirmations !== null && chain?.confirmations !== undefined ? `${chain.confirmations}${chain.requiredConfirmations ? ` / ${chain.requiredConfirmations}` : ""}` : chain?.commitment ? chain.commitment : "Not applicable"],
+    ["Finality", chain?.finalized ? "Finalized" : chain?.state ? chainLabel(chain) : "Not yet verified"],
+    ["Last verified", chain?.lastCheckedAt ? fmtDateTime(chain.lastCheckedAt) : "Not yet verified"],
+  ];
+  return (
+    <div className="receipt-print hidden bg-white text-black">
+      <header className="flex items-start justify-between gap-6 border-b border-black/20 pb-4">
+        <div className="flex items-center gap-3 text-black">
+          <Logo size={30} showParent tone="mono" />
+        </div>
+        <div className="text-right">
+          <div className="text-[9px] uppercase tracking-[0.2em] text-black/55">DamFi · Damcospace</div>
+          <h1 className="mt-1 text-[20px] font-semibold tracking-[-0.03em]">Transaction Receipt</h1>
+          <div className="mt-1 font-mono text-[8px] text-black/55">{type}</div>
+        </div>
+      </header>
+
+      <div className="mt-4 grid grid-cols-2 gap-4">
+        <section className="border border-black/15 p-3">
+          <div className="mb-2 text-[8px] font-semibold uppercase tracking-[0.16em] text-black/55">Transaction summary</div>
+          <dl className="space-y-1.5">
+            {rows.slice(0, 6).map(([k, v]) => <div key={k} className="flex justify-between gap-3 text-[8.5px]"><dt className="text-black/60">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
+          </dl>
+        </section>
+        <section className="border border-black/15 p-3">
+          <div className="mb-2 text-[8px] font-semibold uppercase tracking-[0.16em] text-black/55">Financial breakdown</div>
+          <dl className="space-y-1.5">
+            {rows.slice(6).map(([k, v]) => <div key={k} className="flex justify-between gap-3 text-[8.5px]"><dt className="text-black/60">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}
+          </dl>
+        </section>
+      </div>
+
+      <section className="mt-4 border border-black/15 p-3">
+        <div className="mb-2 text-[8px] font-semibold uppercase tracking-[0.16em] text-black/55">Blockchain details</div>
+        <dl className="grid grid-cols-2 gap-x-6 gap-y-1.5">
+          {chainRows.map(([k, v]) => <div key={k} className="flex justify-between gap-3 text-[8.5px]"><dt className="text-black/60">{k}</dt><dd className="max-w-[62%] break-all text-right font-medium">{v}</dd></div>)}
+        </dl>
+        {detail.explorerUrl ? <div className="mt-2 break-all text-[7.5px] text-black/60">Explorer: {detail.explorerUrl}</div> : null}
+      </section>
+
+      <section className="mt-3 border-t border-black/15 pt-2">
+        <div className="mb-1 text-[8px] font-semibold uppercase tracking-[0.16em] text-black/55">Transaction lifecycle</div>
+        <Timeline detail={detail} compact />
+      </section>
+
+      <footer className="mt-4 border-t border-black/20 pt-3 text-[7.5px] leading-relaxed text-black/55">
+        <div className="flex justify-between gap-4">
+          <span>{BRAND.product} is a product of {BRAND.parent}. This receipt reflects the transaction information recorded by DamFi at the verification time shown above.</span>
+          <span className="shrink-0 text-right">{BRAND.supportEmail}</span>
+        </div>
+      </footer>
+    </div>
   );
 }
 
@@ -350,6 +444,7 @@ function TxDetail({ t }: { t: TxRow }) {
 
   return (
     <div className="flex h-full flex-col">
+      {detail ? createPortal(<ReceiptDocument t={t} detail={detail} />, document.body) : null}
       <SheetHeader className="border-b border-[var(--line)] px-6 pb-5 pt-3">
         <div className="eyebrow">Crypto transaction</div>
         <SheetTitle className="sr-only">Crypto transaction receipt</SheetTitle>
@@ -429,7 +524,7 @@ function TxDetail({ t }: { t: TxRow }) {
 
       <div className="border-t border-[var(--line)] px-6 py-4">
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => window.print()} className="flex-1"><Printer size={13} /> Receipt</Button>
+          <Button variant="outline" size="sm" onClick={() => window.print()} disabled={!detail} className="flex-1"><Printer size={13} /> Receipt</Button>
           <Button variant="ghost" size="sm" asChild><a href="mailto:support@damcospace.com" aria-label="Contact support"><Mail size={14} /></a></Button>
         </div>
       </div>

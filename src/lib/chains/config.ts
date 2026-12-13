@@ -31,7 +31,7 @@ const EVM: Record<string, { chainId: number; rpc: string; confirmations: number 
 const TEST_EVM: Record<string, { chainId: number; rpc: string; confirmations: number }> = {
   Ethereum: { chainId: 11155111, rpc: "https://ethereum-sepolia-rpc.publicnode.com", confirmations: 12 },
   Base: { chainId: 84532, rpc: "https://sepolia.base.org", confirmations: 12 },
-  PolygonPos: { chainId: 80002, rpc: "https://rpc-amoy.polygon.technology", confirmations: 32 },
+  PolygonPos: { chainId: 80002, rpc: "https://polygon-amoy-bor-rpc.publicnode.com", confirmations: 32 },
   Arbitrum: { chainId: 421614, rpc: "https://sepolia-rollup.arbitrum.io/rpc", confirmations: 12 },
   Optimism: { chainId: 11155420, rpc: "https://sepolia.optimism.io", confirmations: 12 },
 };

@@ -54,7 +54,8 @@ The tracker validates the chain ID before accepting a receipt. Real fallback ver
 Current actual health:
 
 - Chainstack: unconfigured for all five EVM networks.
-- JSON-RPC fallback: healthy for Ethereum, Base, Arbitrum, Optimism; Polygon Amoy probe failed.
+- JSON-RPC fallback: healthy for Ethereum, Base, Arbitrum, Optimism and Polygon Amoy.
+- Polygon Amoy fallback was recovered by replacing the intermittent public endpoint with the verified PublicNode Amoy endpoint; `eth_chainId` returned `80002` and the latest block was observed.
 - Health rows: 10 (2 providers × 5 networks).
 
 ## Not implemented / blocked
