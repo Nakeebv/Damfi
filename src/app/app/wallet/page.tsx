@@ -157,22 +157,13 @@ export default function WalletPage() {
   }
   if (!wallet) return null;
 
-  const { balances, cryptoBalances, market, accounts, capabilities, receivingPolicies, totalUsd } = wallet;
-  const held = ASSET_CODES.filter((a) => balances[a] > 0);
+  const { balances, ledgerBalances, reservedBalances, cryptoBalances, market, accounts, capabilities, receivingPolicies, totalUsd } = wallet;
+  const held = ASSET_CODES.filter((a) => ledgerBalances[a] > 0);
   const rates = market.rates;
-  const valueOf = (a: AssetCode) => (rates ? balances[a] * rates[a] : a === "USD" ? balances[a] : null);
+  const valueOf = (a: AssetCode) => (rates ? ledgerBalances[a] * rates[a] : a === "USD" ? ledgerBalances[a] : null);
 
   const walletFor = (networkId: string) => circle?.wallets.find((row) => row.network === networkId);
   const creationFor = (networkId: string) => circle?.creationRequests.find((row) => row.network === networkId);
-  const providerUsdc =
-    circle?.wallets.some((row) => row.providerBalances !== null)
-      ? circle.wallets
-          .flatMap((row) => row.providerBalances ?? [])
-          .filter((row) => row.asset === "USDC")
-          .reduce((sum, row) => sum + Number(row.amount), 0)
-          .toFixed(2)
-      : null;
-
   async function createWallet(networkId: string) {
     setCreating(networkId);
     setCreateError(null);
@@ -258,7 +249,7 @@ export default function WalletPage() {
                       </div>
 
                       <div className="text-right">
-                        <Money value={balances[a]} asset={a} className="block text-[0.9375rem] font-semibold text-ink" />
+                        <Money value={ledgerBalances[a]} asset={a} className="block text-[0.9375rem] font-semibold text-ink" />
                         <div className="mt-0.5 font-mono text-[0.625rem] text-ink-muted sm:hidden">
                           {valueOf(a) === null ? "—" : fmtUsd(valueOf(a)!)}
                         </div>
@@ -309,7 +300,7 @@ export default function WalletPage() {
                 description="USDC wallets by network."
                 action={
                   <span className="font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-ink-faint">
-                    Wallet USDC {providerUsdc ?? "—"} · {CRYPTO_ASSETS.length} asset · {CRYPTO_NETWORK_COUNT} networks
+                    {CRYPTO_ASSETS.length} asset · {CRYPTO_NETWORK_COUNT} networks
                   </span>
                 }
               />
@@ -379,7 +370,7 @@ export default function WalletPage() {
                                   </div>
                                   {row.providerBalances ? (
                                     <div className="mt-1.5 font-mono text-[0.6875rem] text-ink-muted">
-                                      Wallet balance: {row.providerBalances.map((b) => `${b.amount} ${b.asset}`).join(" · ") || "0 USDC"}
+                                      Network custody: {row.providerBalances.map((b) => `${b.amount} ${b.asset}`).join(" · ") || "0 USDC"}
                                     </div>
                                   ) : null}
                                   {row.balanceError ? <div className="mt-1 text-[0.6875rem] text-negative">{row.balanceError}</div> : null}

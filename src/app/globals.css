@@ -785,11 +785,18 @@
   }
 }
 
+/* Statement document */
+.statement-print { background: #e9e8e1; padding: 16px 0; }
+.statement-page { background: #fff; box-shadow: 0 2px 18px rgba(0,0,0,0.12); margin-bottom: 16px; }
+
 /* Dedicated A4 transaction receipt; never print application chrome. */
 @media print {
   @page { size: A4; margin: 10mm; }
   html, body { background: #fff !important; height: auto !important; overflow: visible !important; }
-  body > *:not(.receipt-print) { display: none !important; }
+  body > *:not(.receipt-print):not(.statement-print) { display: none !important; }
+  .statement-print { display: block !important; padding: 0 !important; background: #fff !important; }
+  .statement-page { break-after: page; page-break-after: always; min-height: 0 !important; width: 100% !important; margin: 0 !important; padding: 0 !important; box-shadow: none !important; }
+  .statement-page:last-child { break-after: auto; page-break-after: auto; }
   .receipt-print {
     display: block !important;
     position: static !important;

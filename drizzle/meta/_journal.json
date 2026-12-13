@@ -113,6 +113,20 @@
       "when": 1797113700908,
       "tag": "0015_white_amphibian",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797126116591,
+      "tag": "0016_equal_yellow_claw",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797126187459,
+      "tag": "0017_milky_dragon_man",
+      "breakpoints": true
     }
   ]
 }

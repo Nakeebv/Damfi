@@ -639,6 +639,29 @@ export const circleWebhookEvents = pgTable(
   ],
 );
 
+/** Generated account statements; ledger-derived metadata and private ownership. */
+export const accountStatements = pgTable(
+  "account_statements",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    reference: text("reference").notNull().unique(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+    currency: text("currency").notNull(),
+    periodStart: timestamp("period_start", { withTimezone: true }).notNull(),
+    periodEnd: timestamp("period_end", { withTimezone: true }).notNull(),
+    openingBalance: numeric("opening_balance", { precision: 30, scale: 8 }).notNull(),
+    closingBalance: numeric("closing_balance", { precision: 30, scale: 8 }).notNull(),
+    totalCredits: numeric("total_credits", { precision: 30, scale: 8 }).notNull(),
+    totalDebits: numeric("total_debits", { precision: 30, scale: 8 }).notNull(),
+    totalFees: numeric("total_fees", { precision: 30, scale: 8 }).notNull().default("0"),
+    transactionCount: integer("transaction_count").notNull().default(0),
+    integrityHash: text("integrity_hash").notNull(),
+    rows: jsonb("rows").$type<{ date: string; description: string; reference: string; debit: string; credit: string; balance: string }[]>().notNull().default([]),
+    generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("account_statements_user_idx").on(t.userId, t.periodStart)],
+);
+
 /** Business-level Circle Mint bank accounts (wire funding). Never customer accounts. */
 export const circleMintBankAccounts = pgTable(
   "circle_mint_bank_accounts",

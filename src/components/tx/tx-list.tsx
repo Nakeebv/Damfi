@@ -406,6 +406,61 @@ function ReceiptDocument({ t, detail }: { t: TxRow; detail: CryptoDetail }) {
   );
 }
 
+function FiatReceiptDocument({ t }: { t: TxRow }) {
+  const meta = t.meta ?? {};
+  const incoming = Number(t.amount) > 0;
+  const type = t.kind === "deposit" || t.kind === "funding" ? "Fiat Deposit" : "Fiat Withdrawal";
+  const total = (incoming ? Math.abs(Number(t.amount)) - Number(t.fee || 0) : Math.abs(Number(t.amount)) + Number(t.fee || 0)).toFixed(2);
+  const counterparty = typeof meta.recipientName === "string" ? meta.recipientName : typeof meta.senderName === "string" ? meta.senderName : t.counterparty;
+  const rail = typeof meta.rail === "string" ? meta.rail : typeof meta.paymentMethod === "string" ? meta.paymentMethod : null;
+  const providerRef = typeof meta.providerReference === "string" ? meta.providerReference : null;
+  const rows = [
+    ["Type", type],
+    ["Currency", t.asset],
+    ["Amount", `${Math.abs(Number(t.amount)).toFixed(2)} ${t.asset}`],
+    ["Status", providerLabel(t.status)],
+    ["Date and time", fmtDateTime(t.createdAt)],
+    ["DamFi reference", t.id],
+    ["Principal", `${Math.abs(Number(t.amount)).toFixed(2)} ${t.asset}`],
+    ["DamFi fee", Number(t.fee) > 0 ? `${Number(t.fee).toFixed(2)} ${t.asset}` : "Not applicable"],
+    [incoming ? "Net credit" : "Total debit", `${total} ${t.asset}`],
+  ];
+  const details = [
+    ["Counterparty", counterparty ?? "Not recorded"],
+    ["Payment rail", rail ?? "Not recorded"],
+    ["Provider reference", providerRef ?? "Not recorded"],
+  ];
+  return (
+    <div className="receipt-print hidden bg-white text-black">
+      <header className="flex items-start justify-between gap-6 border-b border-black/20 pb-4">
+        <div className="flex items-center gap-3 text-black"><Logo size={30} showParent tone="mono" /></div>
+        <div className="text-right">
+          <div className="text-[9px] uppercase tracking-[0.2em] text-black/55">DamFi · Damcospace</div>
+          <h1 className="mt-1 text-[20px] font-semibold tracking-[-0.03em]">Transaction Receipt</h1>
+          <div className="mt-1 font-mono text-[8px] text-black/55">{type}</div>
+        </div>
+      </header>
+      <div className="mt-4 grid grid-cols-2 gap-4">
+        <section className="border border-black/15 p-3">
+          <div className="mb-2 text-[8px] font-semibold uppercase tracking-[0.16em] text-black/55">Transaction summary</div>
+          <dl className="space-y-1.5">{rows.slice(0, 6).map(([k, v]) => <div key={k} className="flex justify-between gap-3 text-[8.5px]"><dt className="text-black/60">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}</dl>
+        </section>
+        <section className="border border-black/15 p-3">
+          <div className="mb-2 text-[8px] font-semibold uppercase tracking-[0.16em] text-black/55">Financial breakdown</div>
+          <dl className="space-y-1.5">{rows.slice(6).map(([k, v]) => <div key={k} className="flex justify-between gap-3 text-[8.5px]"><dt className="text-black/60">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}</dl>
+        </section>
+      </div>
+      <section className="mt-4 border border-black/15 p-3">
+        <div className="mb-2 text-[8px] font-semibold uppercase tracking-[0.16em] text-black/55">Payment details</div>
+        <dl className="space-y-1.5">{details.map(([k, v]) => <div key={k} className="flex justify-between gap-3 text-[8.5px]"><dt className="text-black/60">{k}</dt><dd className="max-w-[65%] break-all text-right font-medium">{v}</dd></div>)}</dl>
+      </section>
+      <footer className="mt-4 border-t border-black/20 pt-3 text-[7.5px] leading-relaxed text-black/55">
+        <div className="flex justify-between gap-4"><span>{BRAND.product} is a product of {BRAND.parent}. This receipt reflects the fiat transaction information recorded by DamFi at the time shown above.</span><span className="shrink-0 text-right">{BRAND.supportEmail}</span></div>
+      </footer>
+    </div>
+  );
+}
+
 function TxDetail({ t }: { t: TxRow }) {
   const crypto = !["USD", "EUR"].includes(t.asset) && (t.kind === "deposit" || t.kind === "withdraw");
   const [detail, setDetail] = useState<CryptoDetail | null>(null);
@@ -444,7 +499,7 @@ function TxDetail({ t }: { t: TxRow }) {
 
   return (
     <div className="flex h-full flex-col">
-      {detail ? createPortal(<ReceiptDocument t={t} detail={detail} />, document.body) : null}
+      {detail ? createPortal(<ReceiptDocument t={t} detail={detail} />, document.body) : !crypto ? createPortal(<FiatReceiptDocument t={t} />, document.body) : null}
       <SheetHeader className="border-b border-[var(--line)] px-6 pb-5 pt-3">
         <div className="eyebrow">Crypto transaction</div>
         <SheetTitle className="sr-only">Crypto transaction receipt</SheetTitle>
@@ -524,7 +579,7 @@ function TxDetail({ t }: { t: TxRow }) {
 
       <div className="border-t border-[var(--line)] px-6 py-4">
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => window.print()} disabled={!detail} className="flex-1"><Printer size={13} /> Receipt</Button>
+          <Button variant="outline" size="sm" onClick={() => window.print()} disabled={crypto && !detail} className="flex-1"><Printer size={13} /> Receipt</Button>
           <Button variant="ghost" size="sm" asChild><a href="mailto:support@damcospace.com" aria-label="Contact support"><Mail size={14} /></a></Button>
         </div>
       </div>

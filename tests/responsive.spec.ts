@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 const WIDTHS = [1920, 1440, 1280, 1024, 768, 430, 390, 375, 360, 320];
-const ROUTES = ["/", "/login", "/app", "/app/wallet", "/app/receive", "/app/send", "/app/send/onchain", "/app/send/bank", "/app/swap", "/app/bills", "/app/activity", "/app/settings", "/design", "/docs", "/admin", "/admin/circle/providers", "/admin/circle/tracking", "/admin/noah", "/admin/readiness"];
+const ROUTES = ["/", "/login", "/app", "/app/wallet", "/app/receive", "/app/send", "/app/send/onchain", "/app/send/bank", "/app/swap", "/app/bills", "/app/activity", "/app/settings", "/app/statements", "/design", "/docs", "/admin", "/admin/circle/providers", "/admin/circle/tracking", "/admin/noah", "/admin/readiness", "/admin/statements", "/admin/customer-balances"];
 
 test.describe("responsive integrity", () => {
   for (const width of WIDTHS) {

@@ -89,7 +89,7 @@ export default function ActivityPage() {
         eyebrow="Activity"
         title="Every movement"
         description="Money in and out of your account."
-        actions={<Button asChild variant="outline"><Link href="/app/send">Send money</Link></Button>}
+        actions={<div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link href="/app/statements">Generate statement</Link></Button><Button asChild variant="outline"><Link href="/app/send">Send money</Link></Button></div>}
       />
 
       <div className="panel overflow-hidden">

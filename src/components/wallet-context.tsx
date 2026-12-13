@@ -40,7 +40,11 @@ export type WalletData = {
   receivingPolicies: Record<"USD" | "EUR", ReceivingPolicy>;
   market: Rates;
   totalUsd: number | null;
+  availableTotalUsd: number | null;
   balances: Record<AssetCode, number>;
+  ledgerBalances: Record<AssetCode, number>;
+  reservedBalances: Record<AssetCode, number>;
+  balanceSource: "ledger";
   cryptoBalances: Record<string, number>;
   accounts: VirtualAccount[];
   recent: TxRow[];

@@ -23,6 +23,8 @@ const NAV = [
   ["/admin/pricing", "Pricing & fees"],
   ["/admin/revenue", "Revenue"],
   ["/admin/ledger", "Ledger"],
+  ["/admin/customer-balances", "Customer balances"],
+  ["/admin/statements", "Statements"],
   ["/admin/audit", "Audit logs"],
 ] as const;
 

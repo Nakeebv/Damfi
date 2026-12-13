@@ -13,7 +13,7 @@ import {
   Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { ASSETS, ASSET_CODES, fmtPct, fmtUsd, type AssetCode } from "@/lib/assets";
+import { ASSETS, ASSET_CODES, fmtAmount, fmtPct, fmtUsd, type AssetCode } from "@/lib/assets";
 import { fmtDate } from "@/lib/format";
 import { BRAND } from "@/lib/brand";
 import { PageHeader, SectionHeader } from "@/components/page-header";
@@ -91,8 +91,8 @@ export default function OverviewClient() {
 
   if (!wallet) return null;
 
-  const { balances, market, accounts, recent, capabilities, receivingPolicies, totalUsd } = wallet;
-  const held = ASSET_CODES.filter((a) => balances[a] > 0);
+  const { balances, ledgerBalances, reservedBalances, availableTotalUsd, market, accounts, recent, capabilities, receivingPolicies, totalUsd } = wallet;
+  const held = ASSET_CODES.filter((a) => ledgerBalances[a] > 0);
   const rates = market.rates;
   const firstName = wallet.user.fullName.split(" ")[0];
   const kyc = wallet.user.kycStatus;
@@ -100,15 +100,15 @@ export default function OverviewClient() {
   const eurAccount = accounts.find((a) => a.currency === "EUR");
 
   const valueOf = (a: AssetCode): number | null => {
-    if (!rates) return a === "USD" ? balances[a] : null;
-    return balances[a] * rates[a];
+    if (!rates) return a === "USD" ? ledgerBalances[a] : null;
+    return ledgerBalances[a] * rates[a];
   };
 
   const allocation = held
     .map((a, i) => ({ a, value: valueOf(a) ?? 0, color: VIZ[i % VIZ.length] }))
     .filter((x) => x.value > 0);
 
-  const availableBalance = balances.USD + balances.USDC;
+
 
   const nextStep = (() => {
     if (kyc !== "verified" && !capabilities.kyc) {
@@ -279,11 +279,12 @@ export default function OverviewClient() {
                           </div>
                         </div>
                         <div className="text-right">
-                          <Money value={balances[a]} asset={a} className="block text-[0.9375rem] font-semibold text-ink" />
+                          <Money value={ledgerBalances[a]} asset={a} className="block text-[0.9375rem] font-semibold text-ink" />
                           <div className="mt-0.5 font-mono text-[0.625rem] text-ink-muted">
                             {value === null ? "—" : fmtUsd(value)}
                             {share !== null ? ` · ${share.toFixed(1)}%` : null}
                           </div>
+                          {reservedBalances[a] > 0 ? <div className="mt-0.5 text-[0.6875rem] text-ink-muted">{fmtAmount(balances[a], a)} available · {fmtAmount(reservedBalances[a], a)} reserved</div> : null}
                         </div>
                         <ChevronRight size={15} className="hidden shrink-0 text-ink-faint transition group-hover:text-ink-muted sm:block" />
                       </Link>
@@ -382,9 +383,16 @@ export default function OverviewClient() {
               <div className="eyebrow">Available to send</div>
               <span className="font-mono text-[0.5rem] uppercase tracking-[0.12em] text-ink-faint">USD · USDC</span>
             </div>
-            <div className="mt-3 flex items-baseline justify-between gap-4">
-              <Money value={availableBalance} asset="USD" className="amount-lg text-ink" />
-              <Link href="/app/send" className="font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-ink-muted transition-colors hover:text-ink">Send</Link>
+            <div className="mt-3 space-y-2">
+              {(["USD", "USDC"] as const).map((asset) => (
+                <div key={asset} className="flex items-baseline justify-between gap-4">
+                  <Money value={balances[asset]} asset={asset} className="amount-lg text-ink" />
+                  <span className="font-mono text-[0.5625rem] uppercase tracking-[0.08em] text-ink-faint">{asset}</span>
+                </div>
+              ))}
+              <div className="flex justify-end pt-1">
+                <Link href="/app/send" className="font-mono text-[0.5625rem] uppercase tracking-[0.1em] text-ink-muted transition-colors hover:text-ink">Send</Link>
+              </div>
             </div>
           </section>
 

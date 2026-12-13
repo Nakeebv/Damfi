@@ -1,0 +1,1 @@
+ALTER TABLE "account_statements" ADD COLUMN "rows" jsonb DEFAULT '[]'::jsonb NOT NULL;
