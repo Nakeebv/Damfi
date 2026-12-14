@@ -5,7 +5,7 @@ import { accountStatements, documentDeliveryEvents, documentGenerationEvents, fi
 import type { StatementRow } from "@/lib/statements";
 import { parseDecimal, formatUnits } from "@/lib/decimal";
 import { getStatement, createStatement, statementAccountHolder } from "@/lib/statements";
-import { renderStatementPdf, type StatementPdfData } from "./pdf";
+import { renderStatementPdf, pdfPageCount, type StatementPdfData } from "./pdf";
 
 type StatementRowDb = typeof StatementTable.$inferSelect;
 
@@ -100,7 +100,9 @@ export async function issueStatementPdf(statementId: string, correlationId = cry
   const [statement] = await db.select().from(accountStatements).where(eq(accountStatements.id, statementId)).limit(1);
   if (!statement) throw new Error("Statement not found");
   if (statement.pdfDocumentId && statement.status === "issued") {
-    return { statement, pageCount: 0, sha256: statement.pdfSha256 ?? "", documentId: statement.pdfDocumentId };
+    const [stored] = await db.select().from(financialDocuments).where(eq(financialDocuments.id, statement.pdfDocumentId)).limit(1);
+    const pageCount = stored ? await pdfPageCount(Buffer.from(stored.pdfBase64, "base64")) : 0;
+    return { statement, pageCount, sha256: statement.pdfSha256 ?? "", documentId: statement.pdfDocumentId };
   }
   await db.update(accountStatements).set({ status: "generating" }).where(and(eq(accountStatements.id, statement.id), sql`${accountStatements.status} in ('requested','generating')`));
   try {
@@ -161,7 +163,8 @@ export async function generateStatementWithPdf(input: { userId: string; currency
   try {
     statement = await createStatement(input);
     if (statement.status === "issued" && statement.pdfDocumentId) {
-      return { statement, pageCount: 0, sha256: statement.pdfSha256 ?? "", documentId: statement.pdfDocumentId };
+      const [stored] = await db.select().from(financialDocuments).where(eq(financialDocuments.id, statement.pdfDocumentId)).limit(1);
+      return { statement, pageCount: stored ? await pdfPageCount(Buffer.from(stored.pdfBase64, "base64")) : 0, sha256: statement.pdfSha256 ?? "", documentId: statement.pdfDocumentId };
     }
     return await issueStatementPdf(statement.id, correlationId);
   } catch (error) {
