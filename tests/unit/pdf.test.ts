@@ -43,6 +43,7 @@ describe("server PDF statement rendering", () => {
       const data = fixture(count);
       const result = await renderStatementPdf(data);
       expect(result.pages.flat()).toHaveLength(count);
+      expect(result.pages.flat().at(-1)?.balance).toBe(data.closingBalance);
       expect(result.pageCount).toBeGreaterThanOrEqual(1);
       expect(await pdfPageCount(result.bytes)).toBe(result.pageCount);
       expect(result.bytes.byteLength).toBeGreaterThan(1000);
