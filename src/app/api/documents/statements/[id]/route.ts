@@ -3,11 +3,13 @@ import { requireUser } from "@/lib/auth";
 import { route } from "@/lib/http";
 import { getStatementPdf, statementFilename } from "@/lib/documents/service";
 import { enforceRateLimit, userKey } from "@/lib/rate-limit";
+import { requireFeature } from "@/lib/features";
 
 export const dynamic = "force-dynamic";
 
 export const GET = route(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
   const user = await requireUser();
+  await requireFeature("statements");
   await enforceRateLimit(userKey(user.id, "statement-download"), 30, 60_000);
   const { id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Statement not found" }, { status: 404 });

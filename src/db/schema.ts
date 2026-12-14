@@ -667,8 +667,18 @@ export const accountStatements = pgTable(
     supersededBy: uuid("superseded_by"),
     issuedAt: timestamp("issued_at", { withTimezone: true }),
     generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
+    idempotencyKey: text("idempotency_key"),
+    supersedes: uuid("supersedes"),
+    supersessionReason: text("supersession_reason"),
+    supersededByActor: text("superseded_by_actor"),
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
   },
-  (t) => [index("account_statements_user_idx").on(t.userId, t.periodStart)],
+  (t) => [
+    index("account_statements_user_idx").on(t.userId, t.periodStart),
+    uniqueIndex("account_statements_idempotency_key")
+      .on(t.idempotencyKey)
+      .where(sql`${t.idempotencyKey} is not null`),
+  ],
 );
 
 /** Private generated PDF bytes; delivered only through authenticated routes. */
@@ -686,9 +696,27 @@ export const financialDocuments = pgTable(
     sha256: text("sha256").notNull(),
     byteSize: integer("byte_size").notNull(),
     generationVersion: text("generation_version").notNull().default("pdf-v1"),
+    status: text("status").notNull().default("issued"), // issued | superseded
+    version: integer("version").notNull().default(1),
+    previousDocumentId: uuid("previous_document_id"),
+    supersededBy: uuid("superseded_by"),
+    supersededAt: timestamp("superseded_at", { withTimezone: true }),
+    supersededByActor: text("superseded_by_actor"),
+    supersessionReason: text("supersession_reason"),
+    snapshot: jsonb("snapshot").$type<Record<string, unknown> | null>(),
+    issuedAt: timestamp("issued_at", { withTimezone: true }).notNull().defaultNow(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("financial_documents_user_idx").on(t.userId, t.createdAt), index("financial_documents_statement_idx").on(t.statementId)],
+  (t) => [
+    index("financial_documents_user_idx").on(t.userId, t.createdAt),
+    index("financial_documents_statement_idx").on(t.statementId),
+    uniqueIndex("financial_documents_statement_issued_key")
+      .on(t.statementId)
+      .where(sql`${t.statementId} is not null and ${t.status} = 'issued'`),
+    uniqueIndex("financial_documents_receipt_current_key")
+      .on(t.transactionId)
+      .where(sql`${t.transactionId} is not null and ${t.documentType} = 'receipt' and ${t.status} = 'issued'`),
+  ],
 );
 
 /** Durable attempt log for document generation, including failures. */
@@ -727,6 +755,16 @@ export const documentDeliveryEvents = pgTable(
   },
   (t) => [index("document_delivery_events_document_idx").on(t.documentId, t.createdAt)],
 );
+
+/** Central feature availability overrides, enforced server-side. */
+export const featureControls = pgTable("feature_controls", {
+  key: text("key").primaryKey(),
+  enabled: boolean("enabled").notNull().default(true),
+  maintenance: boolean("maintenance").notNull().default(false),
+  reason: text("reason"),
+  updatedBy: text("updated_by").notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Business-level Circle Mint bank accounts (wire funding). Never customer accounts. */
 export const circleMintBankAccounts = pgTable(

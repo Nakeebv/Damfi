@@ -4,6 +4,7 @@ import { ApiError, readJson, route } from "@/lib/http";
 import { getStatementCurrencies, listStatements, STATEMENT_MAX_PERIOD_DAYS, STATEMENT_MAX_ROWS } from "@/lib/statements";
 import { generateStatementWithPdf } from "@/lib/documents/service";
 import { enforceRateLimit, userKey } from "@/lib/rate-limit";
+import { requireFeature } from "@/lib/features";
 import { writeAdminAudit } from "@/lib/admin-access";
 
 export const dynamic = "force-dynamic";
@@ -16,12 +17,14 @@ const date = (value: unknown): Date | null => {
 
 export const GET = route(async () => {
   const user = await requireUser();
+  await requireFeature("statements");
   const [currencies, items] = await Promise.all([getStatementCurrencies(user.id), listStatements(user.id)]);
   return NextResponse.json({ currencies, items, timezone: "UTC", limits: { maxDays: STATEMENT_MAX_PERIOD_DAYS, maxRows: STATEMENT_MAX_ROWS } });
 });
 
 export const POST = route(async (req: Request) => {
   const user = await requireUser();
+  await requireFeature("statements");
   await enforceRateLimit(userKey(user.id, "statement-generate"), 10, 60_000);
   const body = await readJson(req);
   const currency = typeof body.currency === "string" ? body.currency : "";

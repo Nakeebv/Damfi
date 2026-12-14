@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { circleTransactions, circleTreasuries, documentGenerationEvents, transactions, withdrawalRequests } from "@/db/schema";
+import { circleTransactions, circleTreasuries, documentDeliveryEvents, documentGenerationEvents, financialDocuments, transactions, withdrawalRequests } from "@/db/schema";
 import { chainExplorerUrl, chainNetworkByBlockchain } from "@/lib/chains/config";
 import { getCircleConfig } from "@/lib/circle/config";
 import { renderReceiptPdf, type ReceiptPdfData } from "./pdf";
@@ -14,6 +14,7 @@ const STATUS: Record<string, string> = {
 };
 const label = (value: string | null | undefined) => value ? (STATUS[value.toUpperCase()] ?? value.replaceAll("_", " ").toLowerCase()) : "Not available";
 const amount = (value: string) => Math.abs(Number(value)).toFixed(2);
+const sha256 = (value: Buffer) => crypto.createHash("sha256").update(value).digest("hex");
 
 export async function buildReceiptPdfData(userId: string, transactionId: string): Promise<ReceiptPdfData | null> {
   const [tx] = await db.select().from(transactions).where(and(eq(transactions.id, transactionId), eq(transactions.userId, userId))).limit(1);
@@ -70,18 +71,57 @@ export async function buildReceiptPdfData(userId: string, transactionId: string)
   };
 }
 
-export async function generateReceiptPdf(userId: string, transactionId: string) {
+function receiptFilename(data: ReceiptPdfData) {
+  return `DamFi_Receipt_${data.currency.replace(/[^A-Z0-9]/gi, "").slice(0, 8).toUpperCase()}_${data.reference.slice(0, 8)}.pdf`;
+}
+
+async function currentReceipt(userId: string, transactionId: string) {
+  const [document] = await db.select().from(financialDocuments).where(and(
+    eq(financialDocuments.userId, userId),
+    eq(financialDocuments.transactionId, transactionId),
+    eq(financialDocuments.documentType, "receipt"),
+    eq(financialDocuments.status, "issued"),
+  )).limit(1);
+  return document ?? null;
+}
+
+export async function getReceiptPdf(userId: string, transactionId: string) {
+  const existing = await currentReceipt(userId, transactionId);
+  if (existing) {
+    const bytes = Buffer.from(existing.pdfBase64, "base64");
+    if (sha256(bytes) !== existing.sha256) {
+      await db.insert(documentDeliveryEvents).values({ documentId: existing.id, userId, status: "refused", reason: "receipt_pdf_hash_mismatch" });
+      throw new Error("Receipt integrity verification failed");
+    }
+    return { bytes, filename: receiptFilename(existing.snapshot as unknown as ReceiptPdfData), documentId: existing.id, data: existing.snapshot as unknown as ReceiptPdfData, version: existing.version };
+  }
+
   const startedAt = Date.now();
   const correlationId = crypto.randomUUID();
   try {
     const data = await buildReceiptPdfData(userId, transactionId);
     if (!data) return null;
     const result = await renderReceiptPdf(data);
+    const bytes = Buffer.from(result.bytes);
+    const hash = sha256(bytes);
+    const [created] = await db.insert(financialDocuments).values({
+      userId, documentType: "receipt", transactionId, reference: data.reference,
+      contentType: "application/pdf", pdfBase64: bytes.toString("base64"), sha256: hash,
+      byteSize: bytes.byteLength, generationVersion: "receipt-pdf-v1", status: "issued",
+      version: 1, snapshot: data as unknown as Record<string, unknown>,
+    }).onConflictDoNothing().returning();
+    if (!created) {
+      const raced = await currentReceipt(userId, transactionId);
+      if (!raced) throw new Error("Receipt issuance conflict could not be resolved");
+      const racedBytes = Buffer.from(raced.pdfBase64, "base64");
+      if (sha256(racedBytes) !== raced.sha256) throw new Error("Receipt integrity verification failed");
+      return { bytes: racedBytes, filename: receiptFilename(raced.snapshot as unknown as ReceiptPdfData), documentId: raced.id, data: raced.snapshot as unknown as ReceiptPdfData, version: raced.version };
+    }
     await db.insert(documentGenerationEvents).values({
       userId, documentType: "receipt", transactionId, reference: data.reference, currency: data.currency,
       status: "succeeded", correlationId, durationMs: Math.max(0, Date.now() - startedAt),
     });
-    return { bytes: Buffer.from(result.bytes), filename: `DamFi_Receipt_${data.currency}_${data.reference.slice(0, 8)}.pdf`, data };
+    return { bytes, filename: receiptFilename(data), documentId: created.id, data, version: 1 };
   } catch (error) {
     await db.insert(documentGenerationEvents).values({
       userId, documentType: "receipt", transactionId, reference: transactionId, status: "failed",
@@ -90,4 +130,38 @@ export async function generateReceiptPdf(userId: string, transactionId: string) 
     });
     throw error;
   }
+}
+
+export async function reissueReceipt(actorEmail: string, userId: string, transactionId: string, reason: string) {
+  const previous = await currentReceipt(userId, transactionId);
+  if (!previous) throw new Error("No issued receipt exists");
+  const data = await buildReceiptPdfData(userId, transactionId);
+  if (!data) throw new Error("Transaction not found");
+  const result = await renderReceiptPdf(data);
+  const bytes = Buffer.from(result.bytes);
+  const hash = sha256(bytes);
+  const next = await db.transaction(async (tx) => {
+    const [superseded] = await tx.update(financialDocuments).set({
+      status: "superseded", supersededAt: new Date(), supersededByActor: actorEmail, supersessionReason: reason,
+    }).where(and(eq(financialDocuments.id, previous.id), eq(financialDocuments.status, "issued"))).returning();
+    if (!superseded) throw new Error("Receipt was already superseded");
+    const [created] = await tx.insert(financialDocuments).values({
+      userId, documentType: "receipt", transactionId, reference: data.reference,
+      contentType: "application/pdf", pdfBase64: bytes.toString("base64"), sha256: hash,
+      byteSize: bytes.byteLength, generationVersion: "receipt-pdf-v1", status: "issued",
+      version: previous.version + 1, previousDocumentId: previous.id,
+      snapshot: data as unknown as Record<string, unknown>,
+    }).returning();
+    await tx.update(financialDocuments).set({ supersededBy: created.id }).where(eq(financialDocuments.id, previous.id));
+    return created;
+  });
+  await db.insert(documentGenerationEvents).values({
+    userId, documentType: "receipt", transactionId, reference: data.reference, currency: data.currency,
+    status: "succeeded", correlationId: crypto.randomUUID(), durationMs: 0,
+  });
+  return { document: next, data, bytes, filename: receiptFilename(data) };
+}
+
+export async function listReceiptVersions(userId: string, transactionId: string) {
+  return db.select().from(financialDocuments).where(and(eq(financialDocuments.userId, userId), eq(financialDocuments.transactionId, transactionId), eq(financialDocuments.documentType, "receipt"))).orderBy(financialDocuments.version);
 }

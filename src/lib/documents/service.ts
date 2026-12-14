@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { accountStatements, documentDeliveryEvents, documentGenerationEvents, financialDocuments, type accountStatements as StatementTable } from "@/db/schema";
 import type { StatementRow } from "@/lib/statements";
@@ -99,6 +99,10 @@ export async function issueStatementPdf(statementId: string, correlationId = cry
   const startedAt = Date.now();
   const [statement] = await db.select().from(accountStatements).where(eq(accountStatements.id, statementId)).limit(1);
   if (!statement) throw new Error("Statement not found");
+  if (statement.pdfDocumentId && statement.status === "issued") {
+    return { statement, pageCount: 0, sha256: statement.pdfSha256 ?? "", documentId: statement.pdfDocumentId };
+  }
+  await db.update(accountStatements).set({ status: "generating" }).where(and(eq(accountStatements.id, statement.id), sql`${accountStatements.status} in ('requested','generating')`));
   try {
     if (!verifyStatementSnapshot(statement)) throw new Error("Statement snapshot integrity verification failed");
     const holder = await statementAccountHolder(statement.userId);
@@ -106,7 +110,7 @@ export async function issueStatementPdf(statementId: string, correlationId = cry
     const rendered = await renderStatementPdf(pdfData(statement, holder.fullName));
     const base64 = Buffer.from(rendered.bytes).toString("base64");
     const hash = sha256(Buffer.from(rendered.bytes));
-    const [document] = await db.insert(financialDocuments).values({
+    const [inserted] = await db.insert(financialDocuments).values({
       userId: statement.userId,
       documentType: "statement",
       reference: statement.reference,
@@ -116,14 +120,19 @@ export async function issueStatementPdf(statementId: string, correlationId = cry
       sha256: hash,
       byteSize: rendered.bytes.byteLength,
       generationVersion: "statement-pdf-v1",
-    }).returning();
+      status: "issued",
+      version: 1,
+      snapshot: null,
+    }).onConflictDoNothing().returning();
+    const document = inserted ?? (await db.select().from(financialDocuments).where(and(eq(financialDocuments.statementId, statement.id), eq(financialDocuments.status, "issued"))).limit(1))[0];
+    if (!document) throw new Error("Statement PDF conflict could not be resolved");
     const [issued] = await db.update(accountStatements).set({
       status: "issued",
       issuedAt: new Date(),
       generationVersion: "statement-pdf-v1",
       pdfDocumentId: document.id,
-      pdfSha256: hash,
-      pdfByteSize: rendered.bytes.byteLength,
+      pdfSha256: document.sha256,
+      pdfByteSize: document.byteSize,
     }).where(eq(accountStatements.id, statement.id)).returning();
     await db.insert(documentGenerationEvents).values({
       userId: statement.userId,
@@ -139,7 +148,7 @@ export async function issueStatementPdf(statementId: string, correlationId = cry
     });
     return { statement: issued, pageCount: rendered.pageCount, sha256: hash, documentId: document.id };
   } catch (error) {
-    await db.update(accountStatements).set({ status: "failed" }).where(eq(accountStatements.id, statement.id));
+    await db.update(accountStatements).set({ status: "failed", idempotencyKey: null }).where(eq(accountStatements.id, statement.id));
     await recordGenerationFailure({ userId: statement.userId, statementId: statement.id, currency: statement.currency, start: statement.periodStart, end: statement.periodEnd, correlationId, startedAt, error });
     throw error;
   }
@@ -151,6 +160,9 @@ export async function generateStatementWithPdf(input: { userId: string; currency
   let statement: StatementRowDb | null = null;
   try {
     statement = await createStatement(input);
+    if (statement.status === "issued" && statement.pdfDocumentId) {
+      return { statement, pageCount: 0, sha256: statement.pdfSha256 ?? "", documentId: statement.pdfDocumentId };
+    }
     return await issueStatementPdf(statement.id, correlationId);
   } catch (error) {
     if (!statement) {
@@ -200,4 +212,54 @@ export function statementFilename(statement: StatementRowDb) {
   const end = new Date(statement.periodEnd.getTime() - 1).toISOString().slice(0, 10);
   const currency = statement.currency.replace(/[^A-Z0-9]/gi, "").slice(0, 8).toUpperCase();
   return `DamFi_Statement_${currency}_${start}_to_${end}.pdf`;
+}
+
+export async function supersedeStatement(actorEmail: string, statementId: string, reason: string) {
+  if (reason.trim().length < 5) throw new Error("A replacement reason is required");
+  const [previous] = await db.select().from(accountStatements).where(and(eq(accountStatements.id, statementId), eq(accountStatements.status, "issued"))).limit(1);
+  if (!previous) throw new Error("Issued statement not found");
+  if (previous.supersededBy) throw new Error("Statement is already superseded");
+  const replacement = await createStatement({
+    userId: previous.userId,
+    currency: previous.currency,
+    start: previous.periodStart,
+    endExclusive: previous.periodEnd,
+    idempotencyKey: `supersede:${previous.id}:${crypto.randomUUID()}`,
+    supersedes: previous.id,
+    supersessionReason: reason.trim().slice(0, 500),
+  });
+  const issued = await issueStatementPdf(replacement.id);
+  const [old] = await db.update(accountStatements).set({
+    status: "superseded",
+    supersededBy: replacement.id,
+    supersededByActor: actorEmail,
+    supersededAt: new Date(),
+    supersessionReason: reason.trim().slice(0, 500),
+  }).where(and(eq(accountStatements.id, previous.id), eq(accountStatements.status, "issued"))).returning();
+  if (!old) throw new Error("Statement was already superseded");
+  return { previous: old, replacement: issued.statement, pageCount: issued.pageCount, sha256: issued.sha256 };
+}
+
+export async function recoverStaleStatementGenerations(olderThanMinutes = 10) {
+  const cutoff = new Date(Date.now() - Math.max(1, olderThanMinutes) * 60_000);
+  const stale = await db.select().from(accountStatements).where(and(
+    sql`${accountStatements.status} in ('requested','generating')`,
+    sql`${accountStatements.generatedAt} < ${cutoff}`,
+  ));
+  const recovered: string[] = [];
+  for (const statement of stale) {
+    const [updated] = await db.update(accountStatements).set({ status: "failed", idempotencyKey: null }).where(and(
+      eq(accountStatements.id, statement.id),
+      sql`${accountStatements.status} in ('requested','generating')`,
+    )).returning();
+    if (!updated) continue;
+    await db.insert(documentGenerationEvents).values({
+      userId: statement.userId, documentType: "statement", reference: statement.reference, statementId: statement.id,
+      currency: statement.currency, periodStart: statement.periodStart, periodEnd: statement.periodEnd,
+      status: "failed", failureCategory: "recovery", diagnostic: "Stale generation recovered by administrator; no document was issued.",
+      correlationId: crypto.randomUUID(), durationMs: 0,
+    });
+    recovered.push(statement.id);
+  }
+  return { recovered: recovered.length, ids: recovered, olderThanMinutes };
 }

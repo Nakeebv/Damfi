@@ -2,6 +2,7 @@ import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { accountStatements, documentDeliveryEvents, documentGenerationEvents, users } from "@/db/schema";
 import { requireAdmin } from "@/lib/admin-access";
+import { AdminAction } from "../circle/action-button";
 
 export const dynamic = "force-dynamic";
 
@@ -16,6 +17,7 @@ export default async function AdminStatementsPage() {
     <div className="max-w-[96rem]">
       <div className="eyebrow">Financial operations</div>
       <h1 className="mt-3 type-h1">Account statements</h1>
+      <div className="mt-4"><AdminAction label="Recover stale generations" path="/api/admin/documents/recover" confirmText="Mark stale generation records failed without issuing incomplete documents?" /></div>
       <p className="mt-3 max-w-[62rem] text-[0.9375rem] leading-relaxed text-ink-muted">
         Generation metadata only. Statements are private to the authenticated customer; admins cannot edit statement contents or
         historical ledger values from this view.
@@ -23,7 +25,7 @@ export default async function AdminStatementsPage() {
       <section className="mt-6 border border-[var(--line)] bg-[var(--surface)]">
         <div className="overflow-x-auto">
           <table className="w-full min-w-[86rem] text-left text-[0.8125rem]">
-            <thead className="border-b border-[var(--line)] text-ink-muted"><tr>{["Generated", "Customer", "Currency", "Period", "Status", "Entries", "Opening", "Closing", "PDF hash", "Version", "Integrity", "Reference"].map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr></thead>
+            <thead className="border-b border-[var(--line)] text-ink-muted"><tr>{["Generated", "Customer", "Currency", "Period", "Status", "Entries", "Opening", "Closing", "PDF hash", "Version", "Integrity", "Reference", "Supersession", "PDF", "Action"].map((h) => <th key={h} className="p-3 font-medium">{h}</th>)}</tr></thead>
             <tbody className="divide-y divide-[var(--line)]">
               {rows.map(({ statement, email }) => (
                 <tr key={statement.id}>
@@ -39,6 +41,9 @@ export default async function AdminStatementsPage() {
                   <td className="p-3 font-mono text-[0.5625rem]">{statement.generationVersion}</td>
                   <td className="p-3 font-mono text-[0.5625rem] text-ink-muted">{statement.integrityHash.slice(0, 14)}…</td>
                   <td className="max-w-[20rem] break-all p-3 font-mono text-[0.5625rem]">{statement.reference}</td>
+                  <td className="max-w-[18rem] p-3 text-[0.6875rem]">{statement.supersededBy ? <><div>{statement.supersessionReason}</div><div className="text-ink-muted">{statement.supersededByActor} · {statement.supersededAt?.toISOString().slice(0, 16).replace("T", " ")}</div></> : statement.supersedes ? <span className="text-ink-muted">Replacement of {statement.supersedes.slice(0, 8)}</span> : "—"}</td>
+                  <td className="p-3">{statement.pdfDocumentId ? <a className="underline" href={`/api/admin/documents/${statement.pdfDocumentId}`}>PDF</a> : "—"}</td>
+                  <td className="p-3">{statement.status === "issued" ? <AdminAction label="Replace" path={`/api/admin/documents/statements/${statement.id}/supersede`} confirmText="Create a new statement reference and retain the previous document?" reasonPrompt="Reason for statement replacement" variant="outline" /> : "—"}</td>
                 </tr>
               ))}
             </tbody>

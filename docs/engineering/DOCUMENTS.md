@@ -34,3 +34,14 @@ PDFs are generated server-side with `pdf-lib` using the project's Plex/Manrope f
 - Statement replacement/supersession is modelled with `superseded_by` but no replacement UI/endpoint exists.
 - Automated PDF text extraction is not installed; verification uses page count/structure and rendered visual inspection.
 - PDF assets are traced for deployment, but standalone deployment was not exercised.
+
+## Immutability and idempotency (2026 milestone)
+
+- Receipts are stored on first issuance with a PDF, snapshot, hash and version.
+- Repeated customer downloads return the stored PDF; they do not rebuild from changed transaction state.
+- Admin reissue requires a reason, creates a new version linked by `previous_document_id`, and marks the prior version `superseded`.
+- Statement generation uses a SHA-256 idempotency key over customer, currency, UTC range, policy and generation version. A unique database index resolves concurrent identical requests to one statement.
+- Failed statements clear their idempotency key so a later retry can create a new, auditable reference.
+- Statements support a controlled admin supersession: new reference, `supersedes`/`superseded_by`, reason, actor and retained PDFs.
+- Lifecycle: requested → generating → issued; failures → failed; replacements → superseded.
+- Stale requested/generating records can be recovered to failed without issuing a document.

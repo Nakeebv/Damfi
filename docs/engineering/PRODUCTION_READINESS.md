@@ -14,8 +14,8 @@
 | Dual-provider comparison | BLOCKED — one provider configured |
 | Noah customer/KYC | Sandbox read verified |
 | Noah USD bank payouts | BLOCKED — crypto-to-fiat product only |
-| Fiat receipt | Implemented; print PDF verified |
-| Account statements | Implemented; ledger tests, server PDF, hashes and delivery verified |
+| Fiat/crypto receipts | Immutable persisted versions; server PDF verified |
+| Account statements | Idempotent, ledger-tested, server PDF/hash/delivery verified |
 | External scheduler | BLOCKED — no deployed scheduler evidence |
 | Mainnet | BLOCKED — no production endpoints/approvals |
 | Production verification | Not performed |
