@@ -7,6 +7,15 @@ import { ASSET_CODES, type AssetCode } from "@/lib/assets";
 
 export type StatementRow = { date: string; description: string; reference: string; debit: string; credit: string; balance: string };
 
+export const STATEMENT_MAX_PERIOD_DAYS = (() => {
+  const parsed = Number(process.env.STATEMENT_MAX_PERIOD_DAYS ?? 366);
+  return Number.isFinite(parsed) && parsed >= 1 && parsed <= 3660 ? Math.floor(parsed) : 366;
+})();
+export const STATEMENT_MAX_ROWS = (() => {
+  const parsed = Number(process.env.STATEMENT_MAX_ROWS ?? 1000);
+  return Number.isFinite(parsed) && parsed >= 1 && parsed <= 5000 ? Math.floor(parsed) : 1000;
+})();
+
 function amount(scaled: bigint): string {
   return formatUnits(scaled, 8);
 }
@@ -31,6 +40,8 @@ export async function createStatement(input: {
   if (input.endExclusive <= input.start) throw new Error("End date must be after start date");
   const now = new Date();
   if (input.start > now || input.endExclusive > new Date(now.getTime() + 24 * 60 * 60 * 1000)) throw new Error("Statement period cannot be in the future");
+  const days = Math.ceil((input.endExclusive.getTime() - input.start.getTime()) / 86_400_000);
+  if (days > STATEMENT_MAX_PERIOD_DAYS) throw new Error(`Statement period exceeds the ${STATEMENT_MAX_PERIOD_DAYS}-day limit. Split the period into smaller ranges.`);
 
   const accountCode = `customer:${input.userId}:${input.currency}:available`;
   const [account] = await db.select().from(ledgerAccounts).where(eq(ledgerAccounts.code, accountCode)).limit(1);
@@ -55,7 +66,9 @@ export async function createStatement(input: {
     .from(journalEntries)
     .innerJoin(journals, eq(journals.id, journalEntries.journalId))
     .where(and(eq(journalEntries.accountId, account.id), gte(journals.postedAt, input.start), lt(journals.postedAt, input.endExclusive)))
-    .orderBy(asc(journals.postedAt), asc(journalEntries.id));
+    .orderBy(asc(journals.postedAt), asc(journalEntries.id))
+    .limit(STATEMENT_MAX_ROWS + 1);
+  if (entries.length > STATEMENT_MAX_ROWS) throw new Error(`Statement contains more than ${STATEMENT_MAX_ROWS} posted entries. Split the period into smaller ranges.`);
 
   let credits = 0n;
   let debits = 0n;
@@ -75,14 +88,24 @@ export async function createStatement(input: {
     };
   });
 
-  const feeRows = await db
-    .select({ fee: transactions.fee })
+  const [feeRow] = await db
+    .select({ fee: sql<string>`coalesce(sum(${transactions.fee}), 0)::text` })
     .from(transactions)
     .where(and(eq(transactions.userId, input.userId), eq(transactions.asset, input.currency), eq(transactions.status, "completed"), gte(transactions.createdAt, input.start), lt(transactions.createdAt, input.endExclusive)));
-  const fees = feeRows.reduce((sum, row) => sum + parseDecimal(row.fee), 0n);
+  const fees = parseDecimal(feeRow?.fee ?? "0");
   const closing = running;
   const reference = `DF-STM-${input.start.toISOString().slice(0, 10).replaceAll("-", "")}-${input.currency}-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-  const integrityHash = crypto.createHash("sha256").update(JSON.stringify({ userId: input.userId, currency: input.currency, start: input.start.toISOString(), end: input.endExclusive.toISOString(), opening: amount(opening), credits: amount(credits), debits: amount(debits), closing: amount(closing), rows })).digest("hex");
+  const integrityHash = crypto.createHash("sha256").update(JSON.stringify({
+    userId: input.userId,
+    currency: input.currency,
+    start: input.start.toISOString(),
+    end: input.endExclusive.toISOString(),
+    opening: amount(opening),
+    credits: amount(credits),
+    debits: amount(debits),
+    closing: amount(closing),
+    rows: rows.map((row) => [row.date, row.description, row.reference, row.debit, row.credit, row.balance]),
+  })).digest("hex");
 
   const [statement] = await db.insert(accountStatements).values({
     reference,
@@ -98,17 +121,20 @@ export async function createStatement(input: {
     transactionCount: rows.length,
     integrityHash,
     rows,
+    status: "generating",
+    accountingPolicy: "available_ledger_v1",
+    generationVersion: "statement-pdf-v1",
   }).returning();
 
   return statement;
 }
 
 export async function listStatements(userId: string) {
-  return db.select().from(accountStatements).where(eq(accountStatements.userId, userId)).orderBy(sql`${accountStatements.generatedAt} desc`).limit(100);
+  return db.select().from(accountStatements).where(and(eq(accountStatements.userId, userId), eq(accountStatements.status, "issued"))).orderBy(sql`${accountStatements.generatedAt} desc`).limit(100);
 }
 
 export async function getStatement(userId: string, id: string) {
-  const [statement] = await db.select().from(accountStatements).where(and(eq(accountStatements.id, id), eq(accountStatements.userId, userId))).limit(1);
+  const [statement] = await db.select().from(accountStatements).where(and(eq(accountStatements.id, id), eq(accountStatements.userId, userId), eq(accountStatements.status, "issued"))).limit(1);
   return statement ?? null;
 }
 

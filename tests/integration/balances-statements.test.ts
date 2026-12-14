@@ -52,6 +52,9 @@ describeDb("ledger balances and account statements (isolated database)", () => {
   });
 
   afterAll(async () => {
+    await pool.query("delete from document_delivery_events where user_id = any($1)", [[userId, otherId]]);
+    await pool.query("delete from document_generation_events where user_id = any($1)", [[userId, otherId]]);
+    await pool.query("delete from financial_documents where user_id = any($1)", [[userId, otherId]]);
     await pool.query("delete from account_statements where user_id = any($1)", [[userId, otherId]]);
     await pool.query("delete from journal_entries where journal_id in (select id from journals where reference like $1)", [`%:${userId}`]);
     await pool.query("delete from journals where reference like $1", [`%:${userId}`]);
@@ -82,6 +85,8 @@ describeDb("ledger balances and account statements (isolated database)", () => {
     expect(statement.transactionCount).toBe(2);
     expect(statement.rows.map((row) => row.balance)).toEqual(["150", "130"]);
     expect(paginateStatementRows(Array.from({ length: 45 }, (_, i) => ({ ...statement.rows[0], reference: `R${i}` }))).length).toBe(3);
+    const { issueStatementPdf } = await import("@/lib/documents/service");
+    await issueStatementPdf(statement.id);
     expect(await getStatement(userId, statement.id)).not.toBeNull();
     expect(await getStatement(otherId, statement.id)).toBeNull();
   });

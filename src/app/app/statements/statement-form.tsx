@@ -10,7 +10,7 @@ type StatementSummary = { id: string; reference: string; currency: string; perio
 
 const iso = (date: Date) => date.toISOString().slice(0, 10);
 
-export function StatementForm({ currencies, history }: { currencies: AssetCode[]; history: StatementSummary[] }) {
+export function StatementForm({ currencies, history, limits }: { currencies: AssetCode[]; history: StatementSummary[]; limits: { maxDays: number; maxRows: number } }) {
   const router = useRouter();
   const now = new Date();
   const [currency, setCurrency] = useState(currencies[0] ?? "USD");
@@ -57,7 +57,7 @@ export function StatementForm({ currencies, history }: { currencies: AssetCode[]
         <div className="mt-4 flex flex-wrap gap-2">
           {presets.map((preset) => <Button key={preset.label} type="button" size="sm" variant="outline" onClick={() => { setStart(preset.start); setEnd(preset.end); }}>{preset.label}</Button>)}
         </div>
-        <p className="mt-3 text-[0.6875rem] text-ink-muted">Periods use UTC calendar days. Transactions are selected by ledger posting time.</p>
+        <p className="mt-3 text-[0.6875rem] text-ink-muted">Periods use UTC calendar days. Transactions are selected by ledger posting time. Maximum period: {limits.maxDays} days; maximum {limits.maxRows} posted entries.</p>
         {error ? <p className="mt-3 text-[0.75rem] text-negative">{error}</p> : null}
         <Button type="submit" className="mt-4" loading={busy} disabled={busy || currencies.length === 0}>Generate statement</Button>
       </form>
@@ -67,7 +67,7 @@ export function StatementForm({ currencies, history }: { currencies: AssetCode[]
         {history.length ? <ul className="divide-y divide-[var(--line)]">{history.map((item) => (
           <li key={item.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
             <div><div className="text-[0.8125rem] font-medium">{item.currency} statement</div><div className="mt-0.5 font-mono text-[0.5625rem] uppercase tracking-[0.06em] text-ink-muted">{item.periodStart.slice(0, 10)} → {item.periodEnd.slice(0, 10)} · {item.transactionCount} entries</div><div className="mt-0.5 font-mono text-[0.5625rem] text-ink-muted">{item.reference}</div></div>
-            <div className="flex items-center gap-2"><span className="text-[0.6875rem] text-ink-muted">{new Date(item.generatedAt).toLocaleString()}</span><Button asChild size="sm" variant="outline"><a href={`/statements/${item.id}`}>Open</a></Button></div>
+            <div className="flex items-center gap-2"><span className="text-[0.6875rem] text-ink-muted">{new Date(item.generatedAt).toLocaleString()}</span><div className="flex gap-2"><Button asChild size="sm" variant="outline"><a href={`/api/documents/statements/${item.id}`}>PDF</a></Button><Button asChild size="sm" variant="outline"><a href={`/statements/${item.id}`}>Open</a></Button></div></div>
           </li>
         ))}</ul> : <p className="p-5 text-[0.8125rem] text-ink-muted">No statements generated yet.</p>}
       </section>

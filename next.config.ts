@@ -7,6 +7,9 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
+  outputFileTracingIncludes: {
+    "/api/documents/**": ["./src/fonts/pdf/**", "./public/brand/lockup-light.png"],
+  },
   async headers() {
     const security = [
       { key: "X-Content-Type-Options", value: "nosniff" },

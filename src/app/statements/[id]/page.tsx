@@ -13,6 +13,7 @@ export default async function StatementPage({ params }: { params: Promise<{ id: 
   if (!statement || !holder) notFound();
   const rows = (statement.rows ?? []) as StatementRow[];
   const data: StatementViewData = {
+    statementId: statement.id,
     reference: statement.reference,
     currency: statement.currency,
     periodStart: statement.periodStart.toISOString(),

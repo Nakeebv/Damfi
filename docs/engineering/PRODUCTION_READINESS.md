@@ -15,7 +15,7 @@
 | Noah customer/KYC | Sandbox read verified |
 | Noah USD bank payouts | BLOCKED — crypto-to-fiat product only |
 | Fiat receipt | Implemented; print PDF verified |
-| Account statements | Implemented; ledger tests and PDF verified |
+| Account statements | Implemented; ledger tests, server PDF, hashes and delivery verified |
 | External scheduler | BLOCKED — no deployed scheduler evidence |
 | Mainnet | BLOCKED — no production endpoints/approvals |
 | Production verification | Not performed |

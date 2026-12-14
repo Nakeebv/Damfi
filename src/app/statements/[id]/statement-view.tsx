@@ -2,12 +2,13 @@
 
 import { createPortal } from "react-dom";
 import { useSyncExternalStore } from "react";
-import { Printer } from "lucide-react";
+import { Download, Printer } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { BRAND } from "@/lib/brand";
 import type { StatementRow } from "@/lib/statements";
 
 export type StatementViewData = {
+  statementId: string;
   reference: string;
   currency: string;
   periodStart: string;
@@ -60,6 +61,7 @@ function Document({ data }: { data: StatementViewData }) {
                   <div className="mt-1 font-mono text-[8px] text-black/60">Account {data.maskedAccount}</div>
                   <div className="mt-1 text-[8px] text-black/60">DamFi {data.currency} account</div>
                   <div className="mt-1 text-[8px] text-black/60">Address not supplied</div>
+                  <div className="mt-1 text-[8px] text-black/60">Available funds statement · reserved funds excluded</div>
                 </section>
                 <section className="border border-black/15 p-3">
                   <div className="mb-2 text-[8px] font-semibold uppercase tracking-[0.16em] text-black/55">Statement summary</div>
@@ -68,7 +70,7 @@ function Document({ data }: { data: StatementViewData }) {
                       ["Opening balance", money(data.openingBalance, data.currency)],
                       ["Money received", money(data.totalCredits, data.currency)],
                       ["Money sent", money(data.totalDebits, data.currency)],
-                      ["Fees charged", money(data.totalFees, data.currency)],
+                      ["Fees charged (included in debits)", money(data.totalFees, data.currency)],
                       ["Closing balance", money(data.closingBalance, data.currency)],
                     ].map(([k, v]) => <div key={k} className="flex justify-between gap-3 text-[8.5px]"><dt className="text-black/60">{k}</dt><dd className="font-medium">{v}</dd></div>)}
                   </dl>
@@ -130,7 +132,7 @@ export function StatementDocument({ data }: { data: StatementViewData }) {
   if (!mounted) return null;
   return createPortal(
     <>
-      <div className="print:hidden print:!hidden flex justify-end p-4"><button onClick={() => window.print()} className="inline-flex items-center gap-2 border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-[0.75rem] font-semibold"><Printer size={14} /> Print / Save PDF</button></div>
+      <div className="print:hidden print:!hidden flex justify-end gap-2 p-4"><a href={`/api/documents/statements/${data.statementId}`} className="inline-flex items-center gap-2 border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-[0.75rem] font-semibold"><Download size={14} /> Download PDF</a><button onClick={() => window.print()} className="inline-flex items-center gap-2 border border-[var(--line-strong)] bg-[var(--surface)] px-3 py-2 text-[0.75rem] font-semibold"><Printer size={14} /> Print</button></div>
       <Document data={data} />
     </>,
     document.body,

@@ -127,6 +127,13 @@
       "when": 1797126187459,
       "tag": "0017_milky_dragon_man",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1797210045389,
+      "tag": "0018_noisy_imperial_guard",
+      "breakpoints": true
     }
   ]
 }

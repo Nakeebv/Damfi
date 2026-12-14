@@ -7,6 +7,7 @@ import {
   ArrowLeftRight,
   ArrowUpRight,
   CircleDollarSign,
+  Download,
   ReceiptText,
   Printer,
   Mail,
@@ -579,7 +580,8 @@ function TxDetail({ t }: { t: TxRow }) {
 
       <div className="border-t border-[var(--line)] px-6 py-4">
         <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={() => window.print()} disabled={crypto && !detail} className="flex-1"><Printer size={13} /> Receipt</Button>
+          <Button variant="outline" size="sm" asChild className="flex-1"><a href={`/api/documents/receipts/${t.id}`}><Download size={13} /> PDF</a></Button>
+          <Button variant="outline" size="sm" onClick={() => window.print()} disabled={crypto && !detail} className="flex-1"><Printer size={13} /> Print</Button>
           <Button variant="ghost" size="sm" asChild><a href="mailto:support@damcospace.com" aria-label="Contact support"><Mail size={14} /></a></Button>
         </div>
       </div>

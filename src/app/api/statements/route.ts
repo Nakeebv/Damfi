@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { ApiError, readJson, route } from "@/lib/http";
-import { createStatement, getStatementCurrencies, listStatements } from "@/lib/statements";
+import { getStatementCurrencies, listStatements, STATEMENT_MAX_PERIOD_DAYS, STATEMENT_MAX_ROWS } from "@/lib/statements";
+import { generateStatementWithPdf } from "@/lib/documents/service";
 import { enforceRateLimit, userKey } from "@/lib/rate-limit";
 import { writeAdminAudit } from "@/lib/admin-access";
 
@@ -16,7 +17,7 @@ const date = (value: unknown): Date | null => {
 export const GET = route(async () => {
   const user = await requireUser();
   const [currencies, items] = await Promise.all([getStatementCurrencies(user.id), listStatements(user.id)]);
-  return NextResponse.json({ currencies, items, timezone: "UTC" });
+  return NextResponse.json({ currencies, items, timezone: "UTC", limits: { maxDays: STATEMENT_MAX_PERIOD_DAYS, maxRows: STATEMENT_MAX_ROWS } });
 });
 
 export const POST = route(async (req: Request) => {
@@ -30,9 +31,9 @@ export const POST = route(async (req: Request) => {
   if (end < start) throw new ApiError(400, "End date cannot be before the start date");
   const endExclusive = new Date(end.getTime() + 24 * 60 * 60 * 1000);
   try {
-    const statement = await createStatement({ userId: user.id, currency, start, endExclusive });
-    await writeAdminAudit({ actorEmail: user.email, action: "statement.generate", entity: "account_statement", entityId: statement.id, after: { currency, start: start.toISOString(), end: end.toISOString(), reference: statement.reference } });
-    return NextResponse.json({ ok: true, statement }, { status: 201 });
+    const issued = await generateStatementWithPdf({ userId: user.id, currency, start, endExclusive });
+    await writeAdminAudit({ actorEmail: user.email, action: "statement.generate", entity: "account_statement", entityId: issued.statement.id, after: { currency, start: start.toISOString(), end: end.toISOString(), reference: issued.statement.reference, pdfSha256: issued.sha256 } });
+    return NextResponse.json({ ok: true, statement: issued.statement, pageCount: issued.pageCount, pdfSha256: issued.sha256 }, { status: 201 });
   } catch (error) {
     throw new ApiError(400, error instanceof Error ? error.message : "Statement could not be generated");
   }

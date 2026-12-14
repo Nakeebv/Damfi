@@ -218,7 +218,7 @@ export const journals = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     postedAt: timestamp("posted_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [index("journals_kind_created_idx").on(t.kind, t.createdAt)],
+  (t) => [index("journals_kind_created_idx").on(t.kind, t.createdAt), index("journals_posted_idx").on(t.postedAt)],
 );
 
 export const journalEntries = pgTable(
@@ -239,6 +239,7 @@ export const journalEntries = pgTable(
   (t) => [
     index("journal_entries_journal_idx").on(t.journalId),
     index("journal_entries_account_idx").on(t.accountId),
+    index("journal_entries_account_journal_idx").on(t.accountId, t.journalId),
     check("journal_entries_positive", sql`${t.debit} >= 0 AND ${t.credit} >= 0`),
     check("journal_entries_one_side", sql`(${t.debit} > 0) <> (${t.credit} > 0)`),
   ],
@@ -657,9 +658,74 @@ export const accountStatements = pgTable(
     transactionCount: integer("transaction_count").notNull().default(0),
     integrityHash: text("integrity_hash").notNull(),
     rows: jsonb("rows").$type<{ date: string; description: string; reference: string; debit: string; credit: string; balance: string }[]>().notNull().default([]),
+    status: text("status").notNull().default("issued"), // generating | issued | failed | superseded
+    accountingPolicy: text("accounting_policy").notNull().default("available_ledger_v1"),
+    generationVersion: text("generation_version").notNull().default("statement-html-v1"),
+    pdfDocumentId: uuid("pdf_document_id"),
+    pdfSha256: text("pdf_sha256"),
+    pdfByteSize: integer("pdf_byte_size"),
+    supersededBy: uuid("superseded_by"),
+    issuedAt: timestamp("issued_at", { withTimezone: true }),
     generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("account_statements_user_idx").on(t.userId, t.periodStart)],
+);
+
+/** Private generated PDF bytes; delivered only through authenticated routes. */
+export const financialDocuments = pgTable(
+  "financial_documents",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+    documentType: text("document_type").notNull(), // statement | receipt
+    reference: text("reference").notNull(),
+    statementId: uuid("statement_id"),
+    transactionId: uuid("transaction_id"),
+    contentType: text("content_type").notNull().default("application/pdf"),
+    pdfBase64: text("pdf_base64").notNull(),
+    sha256: text("sha256").notNull(),
+    byteSize: integer("byte_size").notNull(),
+    generationVersion: text("generation_version").notNull().default("pdf-v1"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("financial_documents_user_idx").on(t.userId, t.createdAt), index("financial_documents_statement_idx").on(t.statementId)],
+);
+
+/** Durable attempt log for document generation, including failures. */
+export const documentGenerationEvents = pgTable(
+  "document_generation_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+    documentType: text("document_type").notNull(),
+    reference: text("reference"),
+    statementId: uuid("statement_id"),
+    transactionId: uuid("transaction_id"),
+    currency: text("currency"),
+    periodStart: timestamp("period_start", { withTimezone: true }),
+    periodEnd: timestamp("period_end", { withTimezone: true }),
+    status: text("status").notNull(), // succeeded | failed
+    failureCategory: text("failure_category"),
+    diagnostic: text("diagnostic"),
+    correlationId: text("correlation_id").notNull(),
+    durationMs: integer("duration_ms").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("document_generation_events_user_idx").on(t.userId, t.createdAt)],
+);
+
+/** Document delivery events; no object paths or credentials are stored. */
+export const documentDeliveryEvents = pgTable(
+  "document_delivery_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    documentId: uuid("document_id").notNull().references(() => financialDocuments.id, { onDelete: "restrict" }),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+    status: text("status").notNull(), // delivered | refused
+    reason: text("reason"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("document_delivery_events_document_idx").on(t.documentId, t.createdAt)],
 );
 
 /** Business-level Circle Mint bank accounts (wire funding). Never customer accounts. */
