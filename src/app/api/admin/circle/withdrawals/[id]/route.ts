@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { withdrawalRequests } from "@/db/schema";
-import { requireAdminApi, writeAdminAudit } from "@/lib/admin-access";
+import { requireAdminPermission, writeAdminAudit } from "@/lib/admin-access";
 import { ApiError, readJson, route } from "@/lib/http";
 import {
   approveWithdrawal,
@@ -21,7 +21,7 @@ export const dynamic = "force-dynamic";
  * Every transition is audited; execution is enforced here, not in the UI.
  */
 export const POST = route(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const admin = await requireAdminApi();
+  const { user: admin } = await requireAdminPermission("finance.approve");
   const { id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) throw new ApiError(404, "Withdrawal request not found");
 

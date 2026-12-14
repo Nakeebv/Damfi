@@ -1,32 +1,45 @@
 import { notFound } from "next/navigation";
 import { getCurrentUser } from "./auth";
 import { ApiError } from "./http";
+import { getAdminAccess, type Permission } from "./admin/rbac";
 
-/**
- * Administration is a separate role from customer access. Configure
- * DAMFI_ADMIN_EMAILS in the deployment secret store. Falls back to the internal
- * engineering allowlist for local work; never grants anonymous access.
- */
+/** Admin pages require the base admin permission and a valid active role. */
 export async function requireAdmin() {
   const user = await getCurrentUser();
   if (!user) notFound();
-  const raw = process.env.DAMFI_ADMIN_EMAILS || process.env.DAMFI_INTERNAL_EMAILS || "";
-  const allowed = raw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-  if (!allowed.includes(user.email.toLowerCase())) notFound();
+  const access = await getAdminAccess(user);
+  if (!access?.permissions.includes("admin.access")) notFound();
   return user;
 }
 
-/** API-safe admin gate: 404 rather than a redirect or an HTML error page. */
+/** Page-level specific permission. Uses 404 so protected pages are not enumerable. */
+export async function requireAdminPage(permission: Permission) {
+  const user = await getCurrentUser();
+  if (!user) notFound();
+  const access = await getAdminAccess(user);
+  if (!access?.permissions.includes(permission)) notFound();
+  return user;
+}
+
+/** API-safe admin gate: 401 for unauthenticated, 403/404 for unauthorized. */
 export async function requireAdminApi() {
   const user = await getCurrentUser();
   if (!user) throw new ApiError(401, "Please sign in to continue");
-  const raw = process.env.DAMFI_ADMIN_EMAILS || process.env.DAMFI_INTERNAL_EMAILS || "";
-  const allowed = raw.split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
-  if (!allowed.includes(user.email.toLowerCase())) throw new ApiError(404, "Not found");
+  const access = await getAdminAccess(user);
+  if (!access) throw new ApiError(403, "Not authorized");
   return user;
 }
 
-/** Append an immutable admin audit record. */
+/** Specific server-side permission gate. Never rely on hidden UI. */
+export async function requireAdminPermission(permission: Permission) {
+  const user = await getCurrentUser();
+  if (!user) throw new ApiError(401, "Please sign in to continue");
+  const access = await getAdminAccess(user);
+  if (!access) throw new ApiError(403, "Not authorized");
+  if (!access.permissions.includes(permission)) throw new ApiError(403, "This action requires additional administrator permission");
+  return { user, access };
+}
+
 export async function writeAdminAudit(input: {
   actorEmail: string;
   action: string;

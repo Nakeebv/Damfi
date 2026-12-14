@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { documentDeliveryEvents, financialDocuments } from "@/db/schema";
-import { requireAdminApi } from "@/lib/admin-access";
+import { requireAdminPermission } from "@/lib/admin-access";
 import { route } from "@/lib/http";
 import crypto from "node:crypto";
 
 export const dynamic = "force-dynamic";
 
 export const GET = route(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const admin = await requireAdminApi();
+  const { user: admin } = await requireAdminPermission("documents.view");
   const { id } = await ctx.params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) return NextResponse.json({ error: "Document not found" }, { status: 404 });
   const [document] = await db.select().from(financialDocuments).where(eq(financialDocuments.id, id)).limit(1);

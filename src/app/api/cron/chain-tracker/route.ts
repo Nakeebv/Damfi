@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { runChainTracking } from "@/lib/chains/tracker";
 import { runProviderHealthChecks } from "@/lib/chains/health";
+import { recoverStaleStatementGenerations } from "@/lib/documents/service";
 
 export const dynamic = "force-dynamic";
 
@@ -15,8 +16,8 @@ async function handle(req: Request) {
   if (expected.length !== actual.length || !crypto.timingSafeEqual(expected, actual)) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
-  const [summary, health] = await Promise.all([runChainTracking(100), runProviderHealthChecks()]);
-  return NextResponse.json({ ok: true, summary, health: health.length });
+  const [summary, health, documents] = await Promise.all([runChainTracking(100), runProviderHealthChecks(), recoverStaleStatementGenerations(10)]);
+  return NextResponse.json({ ok: true, summary, health: health.length, documents });
 }
 
 export const GET = handle;

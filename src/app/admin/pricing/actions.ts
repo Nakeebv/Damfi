@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { adminAuditLogs, pricingRules } from "@/db/schema";
-import { requireAdmin } from "@/lib/admin-access";
+import { requireAdminPermission } from "@/lib/admin-access";
 import { PRICING_SERVICES, validatePricing, type PricingService } from "@/lib/pricing";
 import { enforceRateLimit, userKey } from "@/lib/rate-limit";
 
@@ -16,7 +16,7 @@ function num(value: FormDataEntryValue | null): number | null {
 }
 
 export async function savePricing(formData: FormData) {
-  const admin = await requireAdmin();
+  const { user: admin } = await requireAdminPermission("finance.fees");
   await enforceRateLimit(userKey(admin.id, "admin-pricing"), 20, 60_000);
   const service = String(formData.get("service") ?? "") as PricingService;
   if (!PRICING_SERVICES.includes(service)) throw new Error("Unknown pricing service");

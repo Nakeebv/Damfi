@@ -1,6 +1,6 @@
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { requireAdmin } from "@/lib/admin-access";
+import { requireAdminPage } from "@/lib/admin-access";
 import { getCustomerBalanceSnapshot } from "@/lib/customer-balances";
 import { getRates } from "@/lib/rates";
 import { ASSET_CODES } from "@/lib/assets";
@@ -8,7 +8,7 @@ import { ASSET_CODES } from "@/lib/assets";
 export const dynamic = "force-dynamic";
 
 export default async function CustomerBalancesPage() {
-  await requireAdmin();
+  await requireAdminPage("finance.view");
   const [members, market] = await Promise.all([db.select({ id: users.id, email: users.email, name: users.fullName }).from(users), getRates()]);
   const rows = await Promise.all(members.map(async (member) => ({ member, snapshot: await getCustomerBalanceSnapshot(member.id, market.rates) })));
   return (

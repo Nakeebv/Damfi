@@ -1,13 +1,13 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { accountStatements, documentDeliveryEvents, documentGenerationEvents, users } from "@/db/schema";
-import { requireAdmin } from "@/lib/admin-access";
+import { requireAdminPage } from "@/lib/admin-access";
 import { AdminAction } from "../circle/action-button";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminStatementsPage() {
-  await requireAdmin();
+  await requireAdminPage("documents.view");
   const [rows, events, deliveries] = await Promise.all([
     db.select({ statement: accountStatements, email: users.email }).from(accountStatements).leftJoin(users, eq(users.id, accountStatements.userId)).orderBy(desc(accountStatements.generatedAt)).limit(300),
     db.select({ event: documentGenerationEvents, email: users.email }).from(documentGenerationEvents).leftJoin(users, eq(users.id, documentGenerationEvents.userId)).orderBy(desc(documentGenerationEvents.createdAt)).limit(100),

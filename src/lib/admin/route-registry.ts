@@ -6,6 +6,9 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
   {"path": "/", "method": "GET", "purpose": "Landing page", "access": "public", "auth": "none", "state": "active", "feature": undefined, "tested": null},
   {"path": "/admin/control-plane", "method": "GET", "purpose": "Control plane", "access": "admin", "auth": "admin allowlist", "state": "active", "feature": undefined, "tested": null},
   {"path": "/admin/receipts", "method": "GET", "purpose": "Receipt versions", "access": "admin", "auth": "admin allowlist", "state": "active", "feature": "receipts", "tested": null},
+  {"path": "/admin/roles", "method": "GET", "purpose": "Role management", "access": "admin", "auth": "admin allowlist + roles.manage", "state": "active", "feature": undefined, "tested": true},
+  {"path": "/admin/users", "method": "GET", "purpose": "Customer access", "access": "admin", "auth": "admin allowlist + users.view", "state": "active", "feature": undefined, "tested": true},
+  {"path": "/api/admin/roles", "method": "POST", "purpose": "Assign/revoke roles", "access": "admin", "auth": "admin allowlist + roles.manage + reason", "state": "active", "feature": undefined, "tested": true},
   {"path": "/api/admin/documents/[id]", "method": "GET", "purpose": "Admin PDF inspection", "access": "admin", "auth": "admin allowlist", "state": "active", "feature": undefined, "tested": null},
   {"path": "/admin", "method": "GET", "purpose": "Admin", "access": "admin", "auth": "admin allowlist", "state": "active", "feature": undefined, "tested": null},
   {"path": "/admin/audit", "method": "GET", "purpose": "Audit", "access": "admin", "auth": "admin allowlist", "state": "active", "feature": undefined, "tested": null},
@@ -101,11 +104,13 @@ export const ROUTE_REGISTRY: RouteEntry[] = [
 ];
 
 export const ACTION_REGISTRY = [
-  { id: "provider.health", label: "Check provider health", path: "/api/admin/circle/providers/check", risk: "read-only", permission: "admin", confirmation: false, audited: true },
-  { id: "chain.track", label: "Run blockchain tracking", path: "/api/admin/circle/tracking", risk: "operational", permission: "admin", confirmation: false, audited: true },
-  { id: "circle.reconcile", label: "Run Circle reconciliation", path: "/api/admin/circle/reconciliation", risk: "operational", permission: "admin", confirmation: false, audited: true },
-  { id: "statement.supersede", label: "Replace issued statement", path: "/api/admin/documents/statements/[id]/supersede", risk: "high", permission: "admin", confirmation: true, audited: true },
-  { id: "receipt.reissue", label: "Issue new receipt version", path: "/api/admin/documents/receipts/[id]/reissue", risk: "high", permission: "admin", confirmation: true, audited: true },
-  { id: "document.recover", label: "Recover stale generation", path: "/api/admin/documents/recover", risk: "operational", permission: "admin", confirmation: false, audited: true },
-  { id: "feature.update", label: "Change feature availability", path: "/api/admin/features/[key]", risk: "configuration", permission: "admin", confirmation: true, audited: true },
+  { id: "provider.health", label: "Check provider health", path: "/api/admin/circle/providers/check", risk: "read-only", permission: "providers.check", confirmation: false, audited: true },
+  { id: "chain.track", label: "Run blockchain tracking", path: "/api/admin/circle/tracking", risk: "operational", permission: "tracking.run", confirmation: false, audited: true },
+  { id: "circle.reconcile", label: "Run Circle reconciliation", path: "/api/admin/circle/reconciliation", risk: "operational", permission: "finance.reconcile", confirmation: false, audited: true },
+  { id: "statement.supersede", label: "Replace issued statement", path: "/api/admin/documents/statements/[id]/supersede", risk: "high", permission: "documents.reissue", confirmation: true, audited: true },
+  { id: "receipt.reissue", label: "Issue new receipt version", path: "/api/admin/documents/receipts/[id]/reissue", risk: "high", permission: "documents.reissue", confirmation: true, audited: true },
+  { id: "document.recover", label: "Recover stale generation", path: "/api/admin/documents/recover", risk: "operational", permission: "documents.recover", confirmation: false, audited: true },
+  { id: "feature.update", label: "Change feature availability", path: "/api/admin/features/[key]", risk: "configuration", permission: "features.manage", confirmation: true, audited: true },
+  { id: "admin.role.assign", label: "Assign administrator role", path: "/api/admin/roles", risk: "security-sensitive", permission: "roles.manage", confirmation: true, audited: true },
+  { id: "admin.role.revoke", label: "Revoke administrator role", path: "/api/admin/roles", risk: "security-sensitive", permission: "roles.manage", confirmation: true, audited: true },
 ] as const;

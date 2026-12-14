@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { desc } from "drizzle-orm";
 import { db } from "@/db";
 import { circleWebhookEvents } from "@/db/schema";
-import { requireAdminApi } from "@/lib/admin-access";
+import { requireAdminPermission } from "@/lib/admin-access";
 import { route } from "@/lib/http";
 
 export const dynamic = "force-dynamic";
 
 /** GET /api/admin/circle/webhooks — receipt/processing state of every event. */
 export const GET = route(async () => {
-  await requireAdminApi();
+  const { user: _admin } = await requireAdminPermission("webhooks.view");
   const rows = await db
     .select({
       notificationId: circleWebhookEvents.notificationId,

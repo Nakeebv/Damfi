@@ -1,15 +1,20 @@
 import Link from "next/link";
-import { requireAdmin } from "@/lib/admin-access";
+import { requireAdminPage } from "@/lib/admin-access";
 import { listFeatureStates } from "@/lib/features";
 import { ROUTE_REGISTRY, ACTION_REGISTRY } from "@/lib/admin/route-registry";
 import { AdminAction } from "../circle/action-button";
 import { FeatureToggle } from "./feature-toggle";
+import { db } from "@/db";
+import { documentGenerationEvents } from "@/db/schema";
+import { desc, eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
 export default async function ControlPlanePage() {
-  await requireAdmin();
+  await requireAdminPage("system.view");
   const features = await listFeatureStates();
+  const events = await db.select().from(documentGenerationEvents).orderBy(desc(documentGenerationEvents.createdAt)).limit(12);
+  const [lastRecovery] = await db.select().from(documentGenerationEvents).where(eq(documentGenerationEvents.failureCategory, "recovery")).orderBy(desc(documentGenerationEvents.createdAt)).limit(1);
   const access = ["customer", "admin", "system", "public", "internal"] as const;
   return (
     <div className="max-w-[96rem]">
@@ -55,8 +60,15 @@ export default async function ControlPlanePage() {
         </div>
       </section>
 
+      <section className="mt-6 border border-[var(--line)] bg-[var(--surface)]">
+        <div className="border-b border-[var(--line)] px-4 py-3 text-[0.875rem] font-semibold">Recent document operations</div>
+        <div className="overflow-x-auto"><table className="w-full min-w-[58rem] text-left text-[0.75rem]"><thead className="border-b border-[var(--line)] text-ink-muted"><tr>{["Time", "Type", "Status", "Failure", "Duration", "Correlation"].map((h) => <th key={h} className="p-2.5 font-medium">{h}</th>)}</tr></thead><tbody className="divide-y divide-[var(--line)]">{events.map((event) => <tr key={event.id}><td className="p-2.5">{event.createdAt.toISOString().slice(0, 16).replace("T", " ")}</td><td className="p-2.5">{event.documentType}</td><td className="p-2.5"><span className={event.status === "succeeded" ? "text-positive" : "text-negative"}>{event.status}</span></td><td className="p-2.5">{event.failureCategory ?? "—"}</td><td className="p-2.5 font-mono">{event.durationMs} ms</td><td className="p-2.5 font-mono text-[0.5625rem]">{event.correlationId.slice(0, 12)}…</td></tr>)}</tbody></table></div>
+        {!events.length ? <p className="p-4 text-[0.8125rem] text-ink-muted">No document operations recorded.</p> : null}
+      </section>
+
       <section className="mt-6 border border-[var(--line)] bg-[var(--surface)] p-4">
         <div className="text-[0.875rem] font-semibold">Recovery and diagnostics</div>
+        <p className="mt-1 text-[0.6875rem] text-ink-muted">Last automatic recovery event: {lastRecovery ? lastRecovery.createdAt.toISOString() : "no recovery event recorded"}. Recovery runs from the authenticated chain-tracker cron in bounded batches.</p>
         <div className="mt-3 flex flex-wrap gap-3">
           <AdminAction label="Recover stale generations" path="/api/admin/documents/recover" confirmText="Mark stale generation records failed without issuing incomplete documents?" />
           <AdminAction label="Run provider checks" path="/api/admin/circle/providers/check" />

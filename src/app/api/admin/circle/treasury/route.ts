@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdminApi, writeAdminAudit } from "@/lib/admin-access";
+import { requireAdminPermission, writeAdminAudit } from "@/lib/admin-access";
 import { ApiError, readJson, route } from "@/lib/http";
 import { getCircleCapabilities } from "@/lib/circle/capabilities";
 import {
@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 /** GET /api/admin/circle/treasury — registered treasuries and actual balances. */
 export const GET = route(async () => {
-  await requireAdminApi();
+  const { user: _admin } = await requireAdminPermission("finance.view");
   const rows = await listTreasuryRegistry();
   const items = await Promise.all(
     rows.map(async (treasury) => {
@@ -42,7 +42,7 @@ export const GET = route(async () => {
 
 /** POST /api/admin/circle/treasury — register an existing Circle wallet or change status. */
 export const POST = route(async (req: Request) => {
-  const admin = await requireAdminApi();
+  const { user: admin } = await requireAdminPermission("finance.approve");
   if (!getCircleCapabilities().wallets.available) {
     return NextResponse.json({ error: "Circle Wallets are not enabled.", code: "provider_unavailable" }, { status: 503 });
   }

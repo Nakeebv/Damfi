@@ -668,6 +668,8 @@ export const accountStatements = pgTable(
     issuedAt: timestamp("issued_at", { withTimezone: true }),
     generatedAt: timestamp("generated_at", { withTimezone: true }).notNull().defaultNow(),
     idempotencyKey: text("idempotency_key"),
+    generationOwner: text("generation_owner"),
+    leaseUntil: timestamp("lease_until", { withTimezone: true }),
     supersedes: uuid("supersedes"),
     supersessionReason: text("supersession_reason"),
     supersededByActor: text("superseded_by_actor"),
@@ -755,6 +757,30 @@ export const documentDeliveryEvents = pgTable(
   },
   (t) => [index("document_delivery_events_document_idx").on(t.documentId, t.createdAt)],
 );
+
+/** Administrator roles and active assignments. */
+export const adminRoles = pgTable("admin_roles", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  key: text("key").notNull().unique(),
+  name: text("name").notNull(),
+  permissions: jsonb("permissions").$type<string[]>().notNull().default([]),
+  system: boolean("system").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const adminRoleAssignments = pgTable("admin_role_assignments", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "restrict" }),
+  roleId: uuid("role_id").notNull().references(() => adminRoles.id, { onDelete: "restrict" }),
+  assignedBy: text("assigned_by").notNull(),
+  assignedAt: timestamp("assigned_at", { withTimezone: true }).notNull().defaultNow(),
+  revokedBy: text("revoked_by"),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (t) => [
+  index("admin_role_assignments_user_idx").on(t.userId),
+  index("admin_role_assignments_role_idx").on(t.roleId),
+  uniqueIndex("admin_role_assignments_active_key").on(t.userId, t.roleId).where(sql`${t.revokedAt} is null`),
+]);
 
 /** Central feature availability overrides, enforced server-side. */
 export const featureControls = pgTable("feature_controls", {

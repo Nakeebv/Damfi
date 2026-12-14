@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdminApi, writeAdminAudit } from "@/lib/admin-access";
+import { requireAdminPermission, writeAdminAudit } from "@/lib/admin-access";
 import { ApiError, readJson, route } from "@/lib/http";
 import { reissueReceipt } from "@/lib/documents/receipt-service";
 import { eq } from "drizzle-orm";
@@ -9,7 +9,7 @@ import { transactions } from "@/db/schema";
 export const dynamic = "force-dynamic";
 
 export const POST = route(async (req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const admin = await requireAdminApi();
+  const { user: admin } = await requireAdminPermission("documents.reissue");
   const { id } = await ctx.params;
   const body = await readJson(req);
   const reason = typeof body.reason === "string" ? body.reason.trim() : "";

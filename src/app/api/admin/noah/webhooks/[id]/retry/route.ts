@@ -2,14 +2,14 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { webhookEvents } from "@/db/schema";
-import { requireAdminApi, writeAdminAudit } from "@/lib/admin-access";
+import { requireAdminPermission, writeAdminAudit } from "@/lib/admin-access";
 import { ApiError, route } from "@/lib/http";
 import { processNoahEvent, type NoahEvent } from "@/lib/noah/webhook-processor";
 
 export const dynamic = "force-dynamic";
 
 export const POST = route(async (_req: Request, ctx: { params: Promise<{ id: string }> }) => {
-  const admin = await requireAdminApi();
+  const { user: admin } = await requireAdminPermission("webhooks.retry");
   const { id } = await ctx.params;
   const [row] = await db.select().from(webhookEvents).where(eq(webhookEvents.id, id)).limit(1);
   if (!row) throw new ApiError(404, "Webhook event not found");

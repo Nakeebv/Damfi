@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { circleMintDeposits, transactions, users } from "@/db/schema";
-import { requireAdminApi, writeAdminAudit } from "@/lib/admin-access";
+import { requireAdminPermission, writeAdminAudit } from "@/lib/admin-access";
 import { ApiError, readJson, route } from "@/lib/http";
 import { parseDecimal, toDbFixed8 } from "@/lib/decimal";
 import { postMintAllocation } from "@/lib/circle/ledger";
@@ -17,7 +17,7 @@ export const dynamic = "force-dynamic";
  * balance. It requires an explicit admin, a reason, and a completed deposit.
  */
 export const POST = route(async (req: Request) => {
-  const admin = await requireAdminApi();
+  const { user: admin } = await requireAdminPermission("finance.approve");
   const body = await readJson(req);
   const depositId = typeof body.depositId === "string" ? body.depositId : "";
   const userIdInput = typeof body.userId === "string" ? body.userId : "";

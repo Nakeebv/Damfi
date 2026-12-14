@@ -16,6 +16,8 @@ export class ApiError extends Error {
 export function route<A extends unknown[]>(fn: (...args: A) => Promise<Response>) {
   return async (...args: A): Promise<Response> => {
     try {
+      const request = args[0];
+      if (request instanceof Request && !["GET", "HEAD", "OPTIONS"].includes(request.method)) assertSameOrigin(request);
       return await fn(...args);
     } catch (e) {
       if (e instanceof ApiError) {

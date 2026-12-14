@@ -95,6 +95,29 @@ function pdfData(statement: StatementRowDb, holderName: string): StatementPdfDat
   };
 }
 
+async function claimStatement(statementId: string, owner: string) {
+  const [claimed] = await db.update(accountStatements).set({
+    status: "generating",
+    generationOwner: owner,
+    leaseUntil: new Date(Date.now() + 120_000),
+  }).where(and(
+    eq(accountStatements.id, statementId),
+    sql`(${accountStatements.status} in ('requested','generating') or (${accountStatements.status} = 'issued' and ${accountStatements.pdfDocumentId} is null))`,
+    sql`(${accountStatements.leaseUntil} is null or ${accountStatements.leaseUntil} < now())`,
+  )).returning();
+  return claimed ?? null;
+}
+
+async function awaitStatement(statementId: string) {
+  for (let attempt = 0; attempt < 25; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const [row] = await db.select().from(accountStatements).where(eq(accountStatements.id, statementId)).limit(1);
+    if (row?.status === "issued" && row.pdfDocumentId) return row;
+    if (row?.status === "failed") throw new Error("Statement generation failed");
+  }
+  throw new Error("Statement generation is already in progress; retry shortly");
+}
+
 export async function issueStatementPdf(statementId: string, correlationId = crypto.randomUUID()) {
   const startedAt = Date.now();
   const [statement] = await db.select().from(accountStatements).where(eq(accountStatements.id, statementId)).limit(1);
@@ -104,7 +127,13 @@ export async function issueStatementPdf(statementId: string, correlationId = cry
     const pageCount = stored ? await pdfPageCount(Buffer.from(stored.pdfBase64, "base64")) : 0;
     return { statement, pageCount, sha256: statement.pdfSha256 ?? "", documentId: statement.pdfDocumentId };
   }
-  await db.update(accountStatements).set({ status: "generating" }).where(and(eq(accountStatements.id, statement.id), sql`${accountStatements.status} in ('requested','generating')`));
+  const leaseOwner = crypto.randomUUID();
+  const claimed = await claimStatement(statement.id, leaseOwner);
+  if (!claimed) {
+    const completed = await awaitStatement(statement.id);
+    const pageCount = completed.pdfDocumentId ? await pdfPageCount(Buffer.from((await db.select().from(financialDocuments).where(eq(financialDocuments.id, completed.pdfDocumentId)).limit(1))[0].pdfBase64, "base64")) : 0;
+    return { statement: completed, pageCount, sha256: completed.pdfSha256 ?? "", documentId: completed.pdfDocumentId ?? "" };
+  }
   try {
     if (!verifyStatementSnapshot(statement)) throw new Error("Statement snapshot integrity verification failed");
     const holder = await statementAccountHolder(statement.userId);
@@ -135,6 +164,8 @@ export async function issueStatementPdf(statementId: string, correlationId = cry
       pdfDocumentId: document.id,
       pdfSha256: document.sha256,
       pdfByteSize: document.byteSize,
+      generationOwner: null,
+      leaseUntil: null,
     }).where(eq(accountStatements.id, statement.id)).returning();
     await db.insert(documentGenerationEvents).values({
       userId: statement.userId,
@@ -150,7 +181,7 @@ export async function issueStatementPdf(statementId: string, correlationId = cry
     });
     return { statement: issued, pageCount: rendered.pageCount, sha256: hash, documentId: document.id };
   } catch (error) {
-    await db.update(accountStatements).set({ status: "failed", idempotencyKey: null }).where(eq(accountStatements.id, statement.id));
+    await db.update(accountStatements).set({ status: "failed", idempotencyKey: null, generationOwner: null, leaseUntil: null }).where(eq(accountStatements.id, statement.id));
     await recordGenerationFailure({ userId: statement.userId, statementId: statement.id, currency: statement.currency, start: statement.periodStart, end: statement.periodEnd, correlationId, startedAt, error });
     throw error;
   }
@@ -248,12 +279,14 @@ export async function recoverStaleStatementGenerations(olderThanMinutes = 10) {
   const stale = await db.select().from(accountStatements).where(and(
     sql`${accountStatements.status} in ('requested','generating')`,
     sql`${accountStatements.generatedAt} < ${cutoff}`,
-  ));
+    sql`(${accountStatements.leaseUntil} is null or ${accountStatements.leaseUntil} < now())`,
+  )).limit(50);
   const recovered: string[] = [];
   for (const statement of stale) {
-    const [updated] = await db.update(accountStatements).set({ status: "failed", idempotencyKey: null }).where(and(
+    const [updated] = await db.update(accountStatements).set({ status: "failed", idempotencyKey: null, generationOwner: null, leaseUntil: null }).where(and(
       eq(accountStatements.id, statement.id),
       sql`${accountStatements.status} in ('requested','generating')`,
+      sql`(${accountStatements.leaseUntil} is null or ${accountStatements.leaseUntil} < now())`,
     )).returning();
     if (!updated) continue;
     await db.insert(documentGenerationEvents).values({

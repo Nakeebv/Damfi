@@ -1,12 +1,12 @@
 import { and, desc, ilike } from "drizzle-orm";
 import { db } from "@/db";
 import { adminAuditLogs } from "@/db/schema";
-import { requireAdmin } from "@/lib/admin-access";
+import { requireAdminPage } from "@/lib/admin-access";
 
 export const dynamic = "force-dynamic";
 
 export default async function AuditPage({ searchParams }: { searchParams: Promise<{ actor?: string; action?: string }> }) {
-  await requireAdmin();
+  await requireAdminPage("audit.view");
   const params = await searchParams;
   const actor = typeof params.actor === "string" ? params.actor.trim() : "";
   const action = typeof params.action === "string" ? params.action.trim() : "";

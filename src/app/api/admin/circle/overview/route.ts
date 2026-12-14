@@ -9,7 +9,7 @@ import {
   circleWebhookEvents,
   withdrawalRequests,
 } from "@/db/schema";
-import { requireAdminApi } from "@/lib/admin-access";
+import { requireAdminPermission } from "@/lib/admin-access";
 import { route } from "@/lib/http";
 import { publicCircleConfig } from "@/lib/circle/config";
 import { getCircleCapabilities } from "@/lib/circle/capabilities";
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic";
 
 /** GET /api/admin/circle/overview — operational state without secrets. */
 export const GET = route(async () => {
-  await requireAdminApi();
+  const { user: _admin } = await requireAdminPermission("system.view");
   const [withdrawals, webhooks, issues, wallets, treasury, mintDeposits, providerTransactions] = await Promise.all([
     db
       .select({ status: withdrawalRequests.status, n: sql<number>`count(*)::int` })

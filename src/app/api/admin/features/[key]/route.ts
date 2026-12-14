@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdminApi, writeAdminAudit } from "@/lib/admin-access";
+import { requireAdminPermission, writeAdminAudit } from "@/lib/admin-access";
 import { ApiError, readJson, route } from "@/lib/http";
 import { FEATURES, getFeatureState, type FeatureKey } from "@/lib/features";
 import { db } from "@/db";
@@ -9,7 +9,7 @@ import { eq } from "drizzle-orm";
 export const dynamic = "force-dynamic";
 
 export const POST = route(async (req: Request, ctx: { params: Promise<{ key: string }> }) => {
-  const admin = await requireAdminApi();
+  const { user: admin } = await requireAdminPermission("features.manage");
   const { key } = await ctx.params;
   const definition = FEATURES.find((feature) => feature.key === key);
   if (!definition) throw new ApiError(404, "Feature not found");

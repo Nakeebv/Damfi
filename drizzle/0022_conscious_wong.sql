@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "admin_role_assignments_active_key" ON "admin_role_assignments" USING btree ("user_id","role_id") WHERE "admin_role_assignments"."revoked_at" is null;

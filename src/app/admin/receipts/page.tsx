@@ -1,13 +1,13 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { financialDocuments, users } from "@/db/schema";
-import { requireAdmin } from "@/lib/admin-access";
+import { requireAdminPage } from "@/lib/admin-access";
 import { AdminAction } from "../circle/action-button";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminReceiptsPage() {
-  await requireAdmin();
+  await requireAdminPage("documents.view");
   const rows = await db.select({ document: financialDocuments, email: users.email }).from(financialDocuments).leftJoin(users, eq(users.id, financialDocuments.userId)).where(eq(financialDocuments.documentType, "receipt")).orderBy(desc(financialDocuments.createdAt)).limit(300);
   return (
     <div className="max-w-[96rem]">

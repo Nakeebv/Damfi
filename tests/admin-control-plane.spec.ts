@@ -19,6 +19,13 @@ test.describe("admin control plane", () => {
     await expect(page.getByRole("heading", { name: "Receipt versions" })).toBeVisible();
   });
 
+  test("shows administrator role catalog and active assignments", async ({ page }) => {
+    await page.goto("/admin/roles");
+    await expect(page.getByRole("heading", { name: "Administrator roles" })).toBeVisible();
+    await expect(page.getByText("Role catalog", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("Active assignments")).toBeVisible();
+  });
+
   test("does not expose admin feature controls to a signed-out browser", async ({ page }) => {
     await page.context().clearCookies();
     const res = await page.request.post("/api/admin/features/receipts", { data: { enabled: false, maintenance: false, reason: "unauthorized test" } });

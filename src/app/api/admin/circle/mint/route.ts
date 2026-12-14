@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { requireAdminApi, writeAdminAudit } from "@/lib/admin-access";
+import { requireAdminPermission, writeAdminAudit } from "@/lib/admin-access";
 import { route } from "@/lib/http";
 import { getCircleCapabilities } from "@/lib/circle/capabilities";
 import { getCircleConfig } from "@/lib/circle/config";
@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  * funding instructions and receipts. These are never customer balances.
  */
 export const GET = route(async () => {
-  await requireAdminApi();
+  const { user: _admin } = await requireAdminPermission("finance.view");
   const config = getCircleConfig();
   const capabilities = getCircleCapabilities();
   const accounts = await storedMintBankAccounts(config.environment);
@@ -33,7 +33,7 @@ export const GET = route(async () => {
 
 /** POST /api/admin/circle/mint — sync business wire accounts and receipts. */
 export const POST = route(async () => {
-  const admin = await requireAdminApi();
+  const { user: admin } = await requireAdminPermission("finance.approve");
   const capabilities = getCircleCapabilities();
   if (!capabilities.mintBalances.available) {
     return NextResponse.json({ error: "Circle Mint is not enabled on this deployment.", code: "provider_unavailable" }, { status: 503 });
